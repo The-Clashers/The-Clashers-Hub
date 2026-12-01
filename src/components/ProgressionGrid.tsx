@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme';
 import UnitIcon, { UNIT_ICON_SIZE } from './UnitIcon';
 import type {
@@ -51,6 +51,27 @@ const UNMEASURED_COLUMNS = 4;
  * fixed 23 px name box clips. */
 const TILE_NAME_LINES = 2;
 
+/** The scroll window's share of the viewport height, and its floor. The
+ * wall needs a bounded container before the FlatList's windowing has a
+ * viewport to window against: an unbounded list grows to its content,
+ * the page scrolls instead of the list, and every tile mounts (the
+ * T-M4-2 verification's finding). Six tenths of the viewport with a
+ * 360 px floor reads as a generous window that still leaves the page's
+ * other sections reachable around it. */
+const LIST_HEIGHT_FRACTION = 0.6;
+const LIST_HEIGHT_MIN = 360;
+
+/** The windowing parameters, in grid lines: render one viewport's worth
+ * up front (a line is ~4 to 7 tiles, so 8 lines is a full window with
+ * margin), fill in batches of the same size while scrolling, and keep
+ * roughly two viewports mounted on either side of the scroll position
+ * (windowSize is in viewports). The old values (20/20, default 21
+ * viewports) eagerly covered the whole ~22-line wall, which is the same
+ * as no virtualization for a real account's unit count. */
+const INITIAL_ROWS = 8;
+const BATCH_ROWS = 8;
+const WINDOW_SIZE = 5;
+
 export interface ProgressionGridProps {
   /** The village-grouped, category-blocked tiles from the single player
    * response. Built by lib/progression-grid.ts. */
@@ -83,6 +104,11 @@ export default function ProgressionGrid({ groups }: ProgressionGridProps) {
     [groups, columns],
   );
 
+  // The bounded scroll window (the JS-driven layout rule: dimensions come
+  // from useWindowDimensions, not CSS units scattered on components).
+  const { height: viewportHeight } = useWindowDimensions();
+  const listHeight = Math.max(LIST_HEIGHT_MIN, Math.round(viewportHeight * LIST_HEIGHT_FRACTION));
+
   return (
     <View
       accessibilityRole="grid"
@@ -94,10 +120,11 @@ export default function ProgressionGrid({ groups }: ProgressionGridProps) {
         data={rows}
         keyExtractor={(row, index) => rowKey(row, index)}
         renderItem={({ item }) => renderRow(item, styles, tileWidth)}
-        initialNumToRender={20}
-        maxToRenderPerBatch={20}
+        initialNumToRender={INITIAL_ROWS}
+        maxToRenderPerBatch={BATCH_ROWS}
+        windowSize={WINDOW_SIZE}
         contentContainerStyle={styles.listContent}
-        style={styles.list}
+        style={[styles.list, { height: listHeight }]}
       />
     </View>
   );
@@ -243,10 +270,14 @@ function createStyles(t: ReturnType<typeof useTheme>['theme']) {
   const c = t.colors;
   return StyleSheet.create({
     grid: {
-      flex: 1,
+      // The grid is a block in the card's flow; the bounded height lives
+      // on the list itself so the windowing owns exactly the scroller.
+      width: '100%',
     },
     list: {
-      flex: 1,
+      // The height arrives at runtime (viewport fraction with a floor);
+      // the width fills the card.
+      width: '100%',
     },
     listContent: {
       gap: TILE_GAP,
