@@ -1,17 +1,30 @@
+import { Suspense, lazy } from 'react';
 import { Route, Routes } from 'react-router';
+import { Text, View } from 'react-native';
 import GlassAmbience from './components/GlassAmbience';
 import NavBar from './components/NavBar';
 import Footer from './components/Footer';
-import HomeScreen from './screens/HomeScreen';
-import SearchScreen from './screens/SearchScreen';
-import ClanScreen from './screens/ClanScreen';
-import PlayerScreen from './screens/PlayerScreen';
-import PlayersScreen from './screens/PlayersScreen';
-import ContributorsScreen from './screens/ContributorsScreen';
-import CompareScreen from './screens/CompareScreen';
-import PlayerCompareScreen from './screens/PlayerCompareScreen';
-import ClanCompareScreen from './screens/ClanCompareScreen';
-import TokenScreen from './screens/TokenScreen';
+import { useTheme } from './theme';
+
+// Route-level code splitting (T-M4-2, NFR-02): every screen loads through
+// React.lazy so Vite emits one chunk per route and shared dependencies
+// land in their own chunks. A visit to any single route stops paying for
+// the other nine: the shareable deep links (/clan/:tag, /player/:tag, the
+// compare routes) ship their chunk plus the shared shell, not the whole
+// app. The shell (ambience, nav bar, footer, theme, providers in main.tsx)
+// stays eager so the page's frame paints on the first bundle, and the
+// fallback below stands in for a route chunk that is still arriving on a
+// first uncached visit; repeat visits serve the chunk from disk.
+const HomeScreen = lazy(() => import('./screens/HomeScreen'));
+const SearchScreen = lazy(() => import('./screens/SearchScreen'));
+const ClanScreen = lazy(() => import('./screens/ClanScreen'));
+const PlayerScreen = lazy(() => import('./screens/PlayerScreen'));
+const PlayersScreen = lazy(() => import('./screens/PlayersScreen'));
+const ContributorsScreen = lazy(() => import('./screens/ContributorsScreen'));
+const CompareScreen = lazy(() => import('./screens/CompareScreen'));
+const PlayerCompareScreen = lazy(() => import('./screens/PlayerCompareScreen'));
+const ClanCompareScreen = lazy(() => import('./screens/ClanCompareScreen'));
+const TokenScreen = lazy(() => import('./screens/TokenScreen'));
 
 // The URL map is a product feature (shareable links), documented in the
 // feature list. The owner's nav revision splits the old entry route into
@@ -36,23 +49,49 @@ import TokenScreen from './screens/TokenScreen';
 // The ambience layer renders before everything else so the glow fields sit
 // behind every surface in stacking order; it is fixed and pointer-transparent,
 // so it costs nothing to any route that ignores it.
+
+// The route fallback is intentionally the smallest thing that can hold the
+// screen's shape: one quiet line in the content column, no skeleton cards
+// (those are per-screen data states, and this state is about code arrival,
+// not data). It lives here in the eager bundle so it renders the moment
+// any lazy chunk is pending.
+function RouteFallback() {
+  const { theme } = useTheme();
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.spacing[4] }}>
+      <Text
+        accessibilityRole="text"
+        style={{
+          fontFamily: theme.fontFamily.sans,
+          fontSize: theme.fontSize.sm,
+          color: theme.colors.textMuted,
+        }}
+      >
+        Loading…
+      </Text>
+    </View>
+  );
+}
+
 export default function App() {
   return (
     <>
       <GlassAmbience />
       <NavBar />
-      <Routes>
-        <Route path="/" element={<HomeScreen />} />
-        <Route path="/clans" element={<SearchScreen />} />
-        <Route path="/players" element={<PlayersScreen />} />
-        <Route path="/contributors" element={<ContributorsScreen />} />
-        <Route path="/clan/:tag" element={<ClanScreen />} />
-        <Route path="/player/:tag" element={<PlayerScreen />} />
-        <Route path="/compare" element={<CompareScreen />} />
-        <Route path="/compare/players" element={<PlayerCompareScreen />} />
-        <Route path="/compare/clans" element={<ClanCompareScreen />} />
-        <Route path="/tokens" element={<TokenScreen />} />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path="/" element={<HomeScreen />} />
+          <Route path="/clans" element={<SearchScreen />} />
+          <Route path="/players" element={<PlayersScreen />} />
+          <Route path="/contributors" element={<ContributorsScreen />} />
+          <Route path="/clan/:tag" element={<ClanScreen />} />
+          <Route path="/player/:tag" element={<PlayerScreen />} />
+          <Route path="/compare" element={<CompareScreen />} />
+          <Route path="/compare/players" element={<PlayerCompareScreen />} />
+          <Route path="/compare/clans" element={<ClanCompareScreen />} />
+          <Route path="/tokens" element={<TokenScreen />} />
+        </Routes>
+      </Suspense>
       <Footer />
     </>
   );
