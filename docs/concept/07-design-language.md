@@ -195,6 +195,15 @@ draw, which is why the ambience layer uses react-native-svg, the chart
 ## 3. Layout
 
 - Centered content column, max width 1280, side padding from the spacing scale.
+- Route-level code splitting (T-M4-2): every screen loads through
+  `React.lazy` with one Suspense seat between the nav bar and the footer,
+  so Vite emits one chunk per route plus shared dependency chunks. The
+  shell (ambience, nav bar, footer, theme, providers) stays eager and the
+  fallback is one quiet loading line in the content column — a route
+  chunk pending is code arrival, not data, so it gets no skeleton. A
+  deep link to `/clan/:tag` ships its chunk and the shared shell, not
+  the other nine screens' code; the landing `/` skips the RN-web
+  scrollables chunk the detail screens need.
 - **Global nav bar:** a thin fixed row at the top like a tracker site (the
   owner's layout): the brand, the lookup box (its icon-and-label dropdown picks
   player or clan, accompanied by a search glyph), the page links with dedicated
@@ -455,8 +464,13 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   own scroll, and a sentinel under the last card loads the next page when
   it nears the viewport, the same scroll model the roster uses. The
   progression grid's ~100 unit tiles stay virtualized as the normal case:
-  the tiles are chunked into grid lines of the measured column count, so
-  the FlatList keeps virtualizing the wall.
+  the tiles are chunked into grid lines of the measured column count, and
+  the FlatList owns a bounded scroll window (60% of the viewport height,
+  360 px floor, sized from `useWindowDimensions`) — the T-M4-2
+  verification found the window had no bound, so the list grew to its
+  content, the page scrolled instead of the list, and every tile mounted;
+  the bound plus honest windowing parameters (8 grid lines to render,
+  8 per batch, 5 viewport window) is what makes the virtualization real.
   Both page-flow lists rely on `scrollbar-gutter: stable` on the document
   root so the scrollbar's appearance never reflows the page (the owner's
   stable-window note).
@@ -501,7 +515,7 @@ draw, which is why the ambience layer uses react-native-svg, the chart
 | `LevelRail` | the hero panel's level-versus-maximum bar: the fill without star markers, the same 6 px track and gold fill `ProgressRail` draws |
 | `CategoryBars` | rushed per-category horizontal bars: label, quiet track, band-colored fill, tabular percentage |
 | `Gauge` | overall rushed % dial (the flagship number): a semicircular SVG arc that fills gold with the deficit, built on react-native-svg |
-| `ProgressionGrid` | player progression tile wall: measured rows of 76 px-plus tiles, each with `UnitIcon`, the two-line name, the level pair, and the gold MAX corner badge; village and category headers with their count lines |
+| `ProgressionGrid` | player progression tile wall: measured rows of 76 px-plus tiles, each with `UnitIcon`, the two-line name, the level pair, and the gold MAX corner badge; village and category headers with their count lines; virtualized through the FlatList's bounded scroll window (60% of the viewport with a 360 px floor, 8 grid lines initially and per batch, 5 viewport window) so the ~100-tile wall mounts a subset and fills while scrolling |
 | `UnitIcon` | bundled game-icon lookup behind `lib/icon-map.ts` with the placeholder fallback, fixed 32 px slot (20 px small variant on quiet rows like the hero panel's equipment); shipped on the hero panel, reused by the `ProgressionGrid` tiles |
 | `RefreshControl` | manual refresh with cooldown, the ghost pill with the refresh glyph, and the cached pill carrying the last-refresh text ("Fetched just now" / "Cached, Ns ago"); renders in the player card's actions block on the player screen and the footer row on the clan screen |
 | `WarResultChip` | win/loss/tie pill |
