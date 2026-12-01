@@ -32,6 +32,16 @@
 //   any other warlog            -> 403 accessDenied (the private-log state)
 //   #DENIED (warlog)            -> 403 with an unknown reason (defensive path)
 //   #BUSY                       -> 429 with Retry-After (the busy path)
+//
+// Environment:
+//   MOCK_ROSTER_SIZE=<n>  pads the first mock clan's roster to n members
+//                         (clamped to the game's 50 cap) for the long-
+//                         roster performance checks; unset keeps the
+//                         fixtures as the sessions left them.
+//   MOCK_PLAYER_UNITS=<n> pads the first mock player's home-village troop
+//                         list to n units (clamped to 150) so the
+//                         progression grid's virtualization has a real
+//                         wall to window; unset keeps the fixtures.
 
 import { createServer } from 'node:http';
 
@@ -135,6 +145,36 @@ const secondClan = {
   ],
 };
 
+// MOCK_ROSTER_SIZE pads the first mock clan's roster with generated
+// members (T-M4-2's long-roster verification): the game caps a clan at
+// 50, so any value above that clamps to 50. Default (unset) keeps the
+// fixtures exactly as the sessions left them. The generated rows vary
+// role, trophies, donations, and Town Hall so the roster's sortable
+// columns, the donation ratio chips, and the needs-attention ordering all
+// have a full list to chew on instead of two rows.
+const rosterSize = Number(process.env.MOCK_ROSTER_SIZE ?? 0);
+if (Number.isFinite(rosterSize) && rosterSize > clan.memberList.length) {
+  const target = Math.min(Math.ceil(rosterSize), 50);
+  const roles = ['member', 'member', 'elder', 'coLeader'];
+  const tiers = ['Gold League II', 'Crystal League II', 'Master League III', 'Champion League II'];
+  for (let i = clan.memberList.length; i < target; i++) {
+    clan.memberList.push({
+      tag: `#MOCKR${String(i).padStart(2, '0')}`,
+      name: `Mock Roster ${String(i).padStart(2, '0')}`,
+      role: roles[i % roles.length],
+      expLevel: 120 + i,
+      leagueTier: { name: tiers[i % tiers.length], iconUrls: { small: 'mock-tier.png', large: 'mock-tier.png' } },
+      trophies: 2000 + i * 55,
+      versusTrophies: 1800 + i * 33,
+      clanRank: i + 1,
+      donations: (i * 37) % 500,
+      donationsReceived: (i * 91) % 600,
+      townHallLevel: 11 + (i % 7),
+    });
+  }
+  clan.members = clan.memberList.length;
+}
+
 const player = {
   tag: '#MOCKPLAY',
   name: 'Mock Player',
@@ -232,6 +272,25 @@ const player = {
   ],
   achievements: [{ name: 'Keep Your Account Safe', stars: 3, value: 1, target: 1 }],
 };
+
+// MOCK_PLAYER_UNITS pads the first mock player's home-village troops with
+// generated units (the same T-M4-2 verification): a real account carries
+// roughly a hundred units across both villages, and the progression grid
+// is the one virtualized list, so the wall needs real length before the
+// FlatList's windowing has anything to do. Clamped to 150. Default
+// (unset) keeps the fixture exactly as the sessions left it.
+const unitCount = Number(process.env.MOCK_PLAYER_UNITS ?? 0);
+if (Number.isFinite(unitCount) && unitCount > player.troops.length) {
+  const target = Math.min(Math.ceil(unitCount), 150);
+  for (let i = player.troops.length; i < target; i++) {
+    player.troops.push({
+      name: `Mock Unit ${String(i).padStart(2, '0')}`,
+      level: 5 + (i % 8),
+      maxLevel: 12,
+      village: 'home',
+    });
+  }
+}
 
 // The second mock player, the clan roster's own #MOCKTWO, so the player
 // comparison (T-M3-3) has two distinct profiles to face off locally: a
