@@ -18,6 +18,7 @@ import {
   TAG_REJECT_COPY,
 } from '../lib/tag';
 import { SEARCH_NAME_MIN_CHARS, SEARCH_NAME_MIN_COPY } from '../api/search';
+import { usePageMeta } from '../lib/page-meta';
 
 export type CompareMode = 'players' | 'clans';
 
@@ -27,6 +28,12 @@ export default function CompareScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+
+  usePageMeta({
+    title: 'Compare',
+    description:
+      'Compare any two Clash of Clans players or clans side by side, metric by metric.',
+  });
 
   // Initial values can come from URL params (e.g. ?mode=players&a=TAG)
   const initialMode = (searchParams.get('mode') === 'clans' ? 'clans' : 'players') as CompareMode;

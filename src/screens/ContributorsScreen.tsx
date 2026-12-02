@@ -13,6 +13,7 @@ import {
   fetchContributors,
   type Contributor,
 } from '../api/contributors';
+import { usePageMeta } from '../lib/page-meta';
 
 // The contributors page (the owner's nav revision): credits the people
 // who built the repo, read live from GitHub's public API (see
@@ -44,6 +45,11 @@ export default function ContributorsScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const navigate = useNavigate();
 
+  usePageMeta({
+    title: 'Contributors',
+    description: 'The people building The Clashers Hub, read live from the repository.',
+  });
+
   const query = useQuery({
     queryKey: ['contributors'] as const,
     queryFn: () => fetchContributors(),
@@ -74,29 +80,25 @@ export default function ContributorsScreen() {
           {query.isPending ? (
             <ContributorsLoading />
           ) : query.isError ? (
-            <View style={base.statePanel}>
-              <ContributorsError
-                error={query.error as ContributorsFetchError | Error}
-                onRetry={() => void query.refetch()}
-                isRetrying={query.isFetching}
-              />
-            </View>
+            <ContributorsError
+              error={query.error as ContributorsFetchError | Error}
+              onRetry={() => void query.refetch()}
+              isRetrying={query.isFetching}
+            />
           ) : query.data.length === 0 ? (
-            <View style={base.statePanel}>
-              <EmptyState
-                title="No contributors yet"
-                body="The repository has no attributed commits so far. Check back after the first merge."
-                action={
-                  <PillButton
-                    label="Visit the repo"
-                    role="link"
-                    arrow
-                    onPress={() => window.open(CONTRIBUTORS_REPO_URL, '_blank', 'noopener')}
-                    hint="Opens the GitHub repository in a new tab."
-                  />
-                }
-              />
-            </View>
+            <EmptyState
+              title="No contributors yet"
+              body="The repository has no attributed commits so far. Check back after the first merge."
+              action={
+                <PillButton
+                  label="Visit the repo"
+                  role="link"
+                  arrow
+                  onPress={() => window.open(CONTRIBUTORS_REPO_URL, '_blank', 'noopener')}
+                  hint="Opens the GitHub repository in a new tab."
+                />
+              }
+            />
           ) : (
             <View style={base.panelRaised} accessibilityLabel="Contributor list">
               {query.data.map((contributor, index) => (

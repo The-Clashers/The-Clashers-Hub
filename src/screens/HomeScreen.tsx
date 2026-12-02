@@ -10,6 +10,7 @@ import RatioFlag from '../components/RatioFlag';
 import type { DonationVerdict } from '../lib/donation-balance';
 import { clanRouteFor, playerRouteFor } from '../lib/tag';
 import type { RecentSearchItem } from '../lib/recent-searches';
+import { usePageMeta } from '../lib/page-meta';
 
 // The quick-link cards: where each goes and the one line that says what
 // the visitor will find there.
@@ -61,6 +62,8 @@ export default function HomeScreen() {
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const navigate = useNavigate();
+
+  usePageMeta({});
 
   const sampleBars: ReadonlyArray<CategoryBarRow> = useMemo(
     () => [

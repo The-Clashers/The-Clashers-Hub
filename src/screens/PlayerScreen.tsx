@@ -39,6 +39,7 @@ import { canonicalTagFromRoute } from '../lib/tag';
 import { groupByVillage } from '../lib/village';
 import { recordRecentSearch } from '../lib/recent-searches';
 import { playerToProgressionTiles } from '../lib/progression-grid';
+import { usePageMeta } from '../lib/page-meta';
 import {
   referenceFrameInput,
   resolveFrameMax,
@@ -152,6 +153,19 @@ export default function PlayerScreen() {
     query.isPending &&
     query.failureReason instanceof PlayerFetchError &&
     query.failureReason.result.kind === 'busy';
+
+  usePageMeta(
+    query.isSuccess
+      ? {
+          title: `${query.data.name} (TH${query.data.townHallLevel})`,
+          description: `Town Hall ${query.data.townHallLevel} Clash of Clans player profile (${query.data.tag}): rushed analysis, hero levels, progression grid, and achievements.`,
+        }
+      : {
+          title: tag ? `Player ${tag}` : 'Player',
+          description:
+            'Live Clash of Clans player profile, rushed analysis, hero levels, and progression grid.',
+        },
+  );
 
   // The breadcrumb's current crumb: the player name once it is in hand, the
   // tag from the URL until then (and on error), which keeps the trail
@@ -375,10 +389,25 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
       heroes={player.heroes}
       frameInput={frameInput}
       townHallLevel={player.townHallLevel}
+      onRefresh={onRefresh}
+      isRefreshing={isRefreshing}
     />
   );
-  const progressionCard = <ProgressionCard player={player} frame={frame} />;
-  const achievementsCard = <AchievementsCard achievements={player.achievements} />;
+  const progressionCard = (
+    <ProgressionCard
+      player={player}
+      frame={frame}
+      onRefresh={onRefresh}
+      isRefreshing={isRefreshing}
+    />
+  );
+  const achievementsCard = (
+    <AchievementsCard
+      achievements={player.achievements}
+      onRefresh={onRefresh}
+      isRefreshing={isRefreshing}
+    />
+  );
 
   return (
     <View style={styles.successRoot}>
@@ -728,6 +757,8 @@ interface HeroCardProps {
   frameInput: ReferenceFrameInput;
   /** The player's Town Hall, the count line's "maxed for THn" phrase. */
   townHallLevel: number;
+  onRefresh: () => void;
+  isRefreshing: boolean;
 }
 
 // The hero panel: levels versus maximum, and equipment where the game API
@@ -772,7 +803,13 @@ interface HeroCardProps {
 // The hero grid's gap between cards.
 const HERO_CARD_GAP = 8;
 
-function HeroCard({ heroes, frameInput, townHallLevel }: HeroCardProps) {
+function HeroCard({
+  heroes,
+  frameInput,
+  townHallLevel,
+  onRefresh,
+  isRefreshing,
+}: HeroCardProps) {
   const { theme } = useTheme();
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -782,6 +819,15 @@ function HeroCard({ heroes, frameInput, townHallLevel }: HeroCardProps) {
       <EmptyState
         title="No heroes in this payload"
         body="The game API returned no heroes for this player. Refresh in a moment; even a brand-new account reaches its first hero within the opening quests."
+        action={
+          <PillButton
+            label={isRefreshing ? 'Refreshing…' : 'Refresh'}
+            variant="secondary"
+            disabled={isRefreshing}
+            onPress={onRefresh}
+            hint="Re-fetches this player's profile."
+          />
+        }
       />
     );
   }
@@ -998,6 +1044,8 @@ interface ProgressionCardProps {
   /** The active reference frame: every tile's maximum (its pair and its
    * MAX chip) resolves through it (lib/reference-frame.ts). */
   frame: ReferenceFrame;
+  onRefresh: () => void;
+  isRefreshing: boolean;
 }
 
 // The progression grid card. Every non-hero unit of both villages with its
@@ -1019,7 +1067,12 @@ interface ProgressionCardProps {
 // hero and achievements cards use, so the three analysis surfaces read as
 // one family. A payload with no units renders the quiet empty notice, the
 // same within-success degradation the other cards keep.
-function ProgressionCard({ player, frame }: ProgressionCardProps) {
+function ProgressionCard({
+  player,
+  frame,
+  onRefresh,
+  isRefreshing,
+}: ProgressionCardProps) {
   const { theme } = useTheme();
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -1035,6 +1088,15 @@ function ProgressionCard({ player, frame }: ProgressionCardProps) {
       <EmptyState
         title="No units in this payload"
         body="The game API returned no troops, spells, equipment, pets, or siege machines for this player. Refresh in a moment; even a brand-new account carries its opening units."
+        action={
+          <PillButton
+            label={isRefreshing ? 'Refreshing…' : 'Refresh'}
+            variant="secondary"
+            disabled={isRefreshing}
+            onPress={onRefresh}
+            hint="Re-fetches this player's profile."
+          />
+        }
       />
     );
   }
@@ -1061,6 +1123,8 @@ interface AchievementsCardProps {
    * notice then, a within-success degradation the way a missing badge is
    * on the clan card. */
   achievements: PlayerResponse['achievements'];
+  onRefresh: () => void;
+  isRefreshing: boolean;
 }
 
 // The achievements ledger card with filter pills, progress rails, and stars.
@@ -1092,7 +1156,11 @@ const ACHIEVEMENT_FILTERS: ReadonlyArray<AchievementFilter> = [
   'complete',
 ];
 
-function AchievementsCard({ achievements }: AchievementsCardProps) {
+function AchievementsCard({
+  achievements,
+  onRefresh,
+  isRefreshing,
+}: AchievementsCardProps) {
   const { theme } = useTheme();
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -1103,6 +1171,15 @@ function AchievementsCard({ achievements }: AchievementsCardProps) {
       <EmptyState
         title="No achievements in this payload"
         body="The game API returned no achievements for this player. Refresh in a moment; a brand-new account can genuinely hold none."
+        action={
+          <PillButton
+            label={isRefreshing ? 'Refreshing…' : 'Refresh'}
+            variant="secondary"
+            disabled={isRefreshing}
+            onPress={onRefresh}
+            hint="Re-fetches this player's profile."
+          />
+        }
       />
     );
   }
@@ -1176,11 +1253,26 @@ function AchievementsCard({ achievements }: AchievementsCardProps) {
       </View>
 
       {groups.length === 0 ? (
-        <Text style={styles.achievementsEmptyFilter}>
-          {filter === 'inProgress'
-            ? 'Every achievement in this payload is already complete.'
-            : 'No achievements are completed yet.'}
-        </Text>
+        <EmptyState
+          title={
+            filter === 'inProgress'
+              ? 'All achievements complete'
+              : 'No completed achievements yet'
+          }
+          body={
+            filter === 'inProgress'
+              ? 'Every achievement in this payload already has three stars.'
+              : 'None of the achievements in this payload have reached three stars yet.'
+          }
+          action={
+            <PillButton
+              label="Show all achievements"
+              variant="secondary"
+              onPress={() => setFilter('all')}
+              hint="Clears the achievement filter to show all rows."
+            />
+          }
+        />
       ) : (
         groups.map((group, groupIndex) => (
           <View key={group.village} style={styles.achievementsGroup}>
@@ -2142,12 +2234,6 @@ function createStyles(t: ReturnType<typeof useTheme>['theme']) {
       fontWeight: t.fontWeight.semibold,
       color: c.accentInk,
       fontVariant: ['tabular-nums'],
-    },
-    achievementsEmptyFilter: {
-      fontFamily: t.fontFamily.sans,
-      fontSize: t.fontSize.sm,
-      fontWeight: t.fontWeight.regular,
-      color: c.textMuted,
     },
     achievementsGroup: {
       gap: t.spacing[2],

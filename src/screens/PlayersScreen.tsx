@@ -9,6 +9,7 @@ import LevelRail from '../components/LevelRail';
 import { getTownHallCapSummary } from '../lib/reference-stats';
 import { playerRouteFor } from '../lib/tag';
 import type { RecentSearchItem } from '../lib/recent-searches';
+import { usePageMeta } from '../lib/page-meta';
 
 const TH_LADDER: readonly number[] = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 
@@ -24,6 +25,12 @@ export default function PlayersScreen() {
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const navigate = useNavigate();
+
+  usePageMeta({
+    title: 'Player Lookup',
+    description:
+      'Look up any Clash of Clans player by tag for rushed analysis, hero progress, and Town Hall cap reference.',
+  });
 
   const [selectedTh, setSelectedTh] = useState<number>(18);
   const capSummary = useMemo(() => getTownHallCapSummary(selectedTh), [selectedTh]);

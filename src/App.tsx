@@ -25,6 +25,7 @@ const CompareScreen = lazy(() => import('./screens/CompareScreen'));
 const PlayerCompareScreen = lazy(() => import('./screens/PlayerCompareScreen'));
 const ClanCompareScreen = lazy(() => import('./screens/ClanCompareScreen'));
 const TokenScreen = lazy(() => import('./screens/TokenScreen'));
+const NotFoundScreen = lazy(() => import('./screens/NotFoundScreen'));
 
 // The URL map is a product feature (shareable links), documented in the
 // feature list. The owner's nav revision splits the old entry route into
@@ -90,6 +91,7 @@ export default function App() {
           <Route path="/compare/players" element={<PlayerCompareScreen />} />
           <Route path="/compare/clans" element={<ClanCompareScreen />} />
           <Route path="/tokens" element={<TokenScreen />} />
+          <Route path="*" element={<NotFoundScreen />} />
         </Routes>
       </Suspense>
       <Footer />

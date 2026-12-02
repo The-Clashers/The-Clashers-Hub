@@ -24,6 +24,7 @@ import { summarizeWarEfficiency } from '../lib/war-efficiency';
 import { computeClanCompare, type ClanCompareSide } from '../engines/compare';
 import { clanRouteFor, normalizeTagInput } from '../lib/tag';
 import { linkEnterActivation } from '../lib/link-activation';
+import { usePageMeta } from '../lib/page-meta';
 
 // The clan comparison screen (T-M3-4, FR-13, FR-14). The compare landing's
 // "Compare Clans" lands here, on the shareable /compare/clans?a=TAG&b=TAG
@@ -69,6 +70,12 @@ export default function ClanCompareScreen() {
   // is the compare landing, not a retry.
   const tagA = normalizeTagInput(searchParams.get('a') ?? '');
   const tagB = normalizeTagInput(searchParams.get('b') ?? '');
+
+  usePageMeta({
+    title: tagA.ok && tagB.ok ? `${tagA.tag} vs ${tagB.tag}` : 'Clan Comparison',
+    description:
+      'Compare two Clash of Clans clans side by side across roster strength, donations, and war record.',
+  });
 
   if (!tagA.ok || !tagB.ok) {
     return (
@@ -135,6 +142,11 @@ function ClanCompareView({ tagA, tagB }: ClanCompareViewProps) {
     staleTime: CLAN_STALE_TIME_MS,
     retry: (failureCount, error) => clanRetryPolicy(failureCount, error),
     retryDelay: (failureCount, error) => retryDelay(failureCount, error),
+  });
+
+  usePageMeta({
+    title: `${clanA.data?.name ?? tagA} vs ${clanB.data?.name ?? tagB}`,
+    description: `Side-by-side Clash of Clans clan comparison between ${clanA.data?.name ?? tagA} and ${clanB.data?.name ?? tagB}.`,
   });
 
   // One war log query per side, the Log tab's own key. Enabled only once

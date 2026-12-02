@@ -580,10 +580,14 @@ Four icon sources, one rule each.
   prototype's own paths, drawn by the `Glyph` component on react-native-svg
   and colored from theme tokens — one set, one owner, no ad-hoc inline
   SVGs in components.
-- **The brand mark and the favicon:** the shield — gold-rimmed, filled
-  field, on-accent star — is the site's logo (the nav bar's lockup draws
-  it on react-native-svg from the accent tokens) and its favicon
-  (inlined in `index.html` as an SVG data URI, the prototype's own gold
-  shield). The mark follows the theme's accent in the chrome; the favicon
-  keeps the prototype's fixed gold because a tab icon has no theme to
-  read.
+- **The brand mark, favicon, and Open Graph image:** the shield — gold-rimmed,
+  filled field, on-accent star — is the site's logo (the nav bar's lockup draws
+  it on react-native-svg from the accent tokens) and its favicon set
+  (`public/favicon.svg`, `public/favicon-32x32.png`, and
+  `public/apple-touch-icon.png` wired in `index.html` alongside theme-matched
+  `theme-color` meta tags). The mark follows the theme's accent in the chrome;
+  the favicon keeps the fixed gold on deep slate so it reads crisply on both
+  light and dark browser tabs. Shareable links carry static Open Graph and
+  Twitter Card meta tags pointing to `public/og-image.png` (1200x630 PNG on the
+  dark canvas with the brand shield), while `src/lib/page-meta.ts` keeps
+  `document.title` and meta tags synced per route and loaded entity.
