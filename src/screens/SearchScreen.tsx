@@ -32,6 +32,7 @@ import { CLAN_LABEL_FILTERS } from '../api/labels';
 import { CHAT_LANGUAGE_FILTERS } from '../api/chat-languages';
 import { RANKED_LEAGUE_TIERS, leagueTierName } from '../api/league-tiers';
 import { HOME_CAP_MAX_TOWN_HALL } from '../lib/town-hall-caps';
+import { usePageMeta } from '../lib/page-meta';
 
 // The clans search screen (T-M1-1, FR-01, SR-08), the /clans page since
 // the nav revision split the old entry route into real pages. A visitor
@@ -485,6 +486,19 @@ export default function SearchScreen() {
     query.failureReason instanceof SearchFetchError &&
     query.failureReason.result.kind === 'busy';
 
+  usePageMeta(
+    submitted?.name
+      ? {
+          title: `"${submitted.name}" - Clan Search`,
+          description: `Clash of Clans search results for "${submitted.name}" on The Clashers Hub.`,
+        }
+      : {
+          title: 'Clan Search',
+          description:
+            'Search Clash of Clans clans by name or #tag with live filters for size, level, trophies, war frequency, and location.',
+        },
+  );
+
   const hasActiveFilters =
     submitted !== null &&
     (submitted.minMembers !== undefined ||
@@ -778,7 +792,12 @@ export default function SearchScreen() {
           </View>
 
           <View style={styles.resultsArea}>
-            {submitted === null ? null : query.isPending ? (
+            {submitted === null ? (
+              <EmptyState
+                title="Search for a clan"
+                body="Enter at least three characters of a clan name or paste a #tag above, then press Search. Use the filters to narrow by size, level, trophies, war frequency, or location."
+              />
+            ) : query.isPending ? (
               <View
                 style={styles.skeletonWrap}
                 accessibilityRole="progressbar"
@@ -811,7 +830,18 @@ export default function SearchScreen() {
                   hasActiveFilters ? ' with the current filters' : ''
                 }. Check the spelling, or clear the filters and try a shorter name.`}
                 action={
-                  hasActiveFilters ? <PillButton label="Clear the filters" onPress={clearFilters} /> : undefined
+                  hasActiveFilters ? (
+                    <PillButton label="Clear the filters" onPress={clearFilters} />
+                  ) : (
+                    <PillButton
+                      label="Clear search"
+                      variant="secondary"
+                      onPress={() => {
+                        setNameDraft('');
+                        setSubmitted(null);
+                      }}
+                    />
+                  )
                 }
               />
             ) : shownItems.length === 0 ? (

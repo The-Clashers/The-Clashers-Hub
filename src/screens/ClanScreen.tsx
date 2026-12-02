@@ -52,6 +52,7 @@ import { busyRetryDelayMs, shouldRetryBusy } from '../lib/busy-retry';
 import { warFrequencyLabel } from '../lib/war-frequency';
 import { canonicalTagFromRoute, playerRouteFor } from '../lib/tag';
 import { recordRecentSearch } from '../lib/recent-searches';
+import { usePageMeta } from '../lib/page-meta';
 import {
   CLAN_ORDER,
   flipRosterSortDirection,
@@ -289,6 +290,19 @@ export default function ClanScreen() {
     }
   }, [query.data?.tag, query.data?.name]);
 
+  usePageMeta(
+    query.isSuccess
+      ? {
+          title: `${query.data.name} (${query.data.tag})`,
+          description: `Level ${query.data.clanLevel} Clash of Clans clan with ${query.data.members} members. Roster, donation flags, current war, and war log on The Clashers Hub.`,
+        }
+      : {
+          title: tag ? `Clan ${tag}` : 'Clan',
+          description:
+            'Live Clash of Clans roster, donation balance flags, current war, and war log.',
+        },
+  );
+
   const selectTab = (next: ClanTab) => {
     // Replace, not push: tab switches are state on the same route, not pages
     // in the back stack. A user pressing Back from the War tab expects to
@@ -376,6 +390,7 @@ export default function ClanScreen() {
                       members={query.data.memberList ?? []}
                       attacksLeft={attacksLeft}
                       warNote={warNote}
+                      onOpenRoster={() => selectTab('roster')}
                     />
                   ) : activeTab === 'war' ? (
                     <WarSection
@@ -398,6 +413,7 @@ export default function ClanScreen() {
                       error={warlogQuery.error}
                       onRetry={() => void warlogQuery.refetch()}
                       onOpenWar={() => selectTab('war')}
+                      onOpenRoster={() => selectTab('roster')}
                     />
                   )}
                 </View>
@@ -912,9 +928,16 @@ interface AttentionSectionProps {
   /** The quiet line explaining why attacks left may show dashes; null when
    * the war data says something worth showing. */
   warNote: string | null;
+  /** Switches back to the Roster tab when no donation data exists yet. */
+  onOpenRoster: () => void;
 }
 
-function AttentionSection({ members, attacksLeft, warNote }: AttentionSectionProps) {
+function AttentionSection({
+  members,
+  attacksLeft,
+  warNote,
+  onOpenRoster,
+}: AttentionSectionProps) {
   const { theme } = useTheme();
   const navigate = useNavigate();
   const openMember = (tag: string) => {
@@ -962,6 +985,25 @@ function AttentionSection({ members, attacksLeft, warNote }: AttentionSectionPro
             arrow
             variant="secondary"
             onPress={() => navigate('/clans')}
+          />
+        }
+      />
+    );
+  }
+
+  // No-donation-data state (06 section 3): right after a season reset, every
+  // member reads 0 given / 0 received, so there are no ratios to flag yet.
+  if (balance.summary.membersWithData === 0) {
+    return (
+      <EmptyState
+        title="No donations recorded yet"
+        body="No member has donated or received troops yet this season, so there are no donation ratios to flag. Check back after the season picks up, or review the full roster."
+        action={
+          <PillButton
+            label="View the roster"
+            variant="secondary"
+            onPress={onOpenRoster}
+            hint="Switches to the clan's Roster tab."
           />
         }
       />
@@ -1164,7 +1206,7 @@ function WarSection({
   if (war.private) {
     return (
       <EmptyState
-        title="War Log is Private"
+        title="This war log is private"
         body={`${clanName} keeps its war log private in the game, so live war details are not available to read.`}
         action={
           <PillButton
@@ -1538,6 +1580,7 @@ interface LogSectionProps {
   error: Error | null;
   onRetry: () => void;
   onOpenWar: () => void;
+  onOpenRoster: () => void;
 }
 
 function LogSection({
@@ -1549,6 +1592,7 @@ function LogSection({
   error,
   onRetry,
   onOpenWar,
+  onOpenRoster,
 }: LogSectionProps) {
   const { theme } = useTheme();
   const logStyles = useMemo(() => createLogStyles(theme), [theme]);
@@ -1577,20 +1621,19 @@ function LogSection({
 
   if (response.private) {
     // The designed private-log notice (F-09, AC-05): the clan set its
-    // log to private in the game, so there is no history to read. The
-    // stat grid cell above already said Private before the tab opened;
-    // this is the same fact, designed, with the live war as the next
-    // action since the current-war endpoint answers regardless.
+    // log to private in the game, so neither past wars nor current-war
+    // details are exposed by the API. Point the visitor back to the
+    // roster instead of sending them to a second private notice.
     return (
       <EmptyState
         title="This war log is private"
-        body={`${clanName} keeps its war log private in the game, so past results and the efficiency summary are not available to read. The current war still shows live.`}
+        body={`${clanName} keeps its war log private in the game, so past results and the efficiency summary are not available to read.`}
         action={
           <PillButton
-            label="View the current war"
+            label="View the roster"
             variant="secondary"
-            onPress={onOpenWar}
-            hint="Switches to the clan's War tab."
+            onPress={onOpenRoster}
+            hint="Switches to the clan's Roster tab."
           />
         }
       />

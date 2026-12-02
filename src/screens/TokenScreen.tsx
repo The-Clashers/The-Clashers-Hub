@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme, createBaseStyles, glassSurfaceFilter, type BaseStyles } from '../theme';
+import { usePageMeta } from '../lib/page-meta';
 import {
   lightColors,
   darkColors,
@@ -86,6 +87,11 @@ export default function TokenScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
   const base = useMemo(() => createBaseStyles(theme), [theme]);
+
+  usePageMeta({
+    title: 'Design Tokens',
+    description: 'Color, typography, spacing, and glass surface tokens for The Clashers Hub.',
+  });
 
   return (
     <View style={base.appRoot}>

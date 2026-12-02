@@ -28,6 +28,7 @@ import {
   type PlayerCompareSide,
 } from '../engines/compare';
 import { normalizeTagInput, playerRouteFor } from '../lib/tag';
+import { usePageMeta } from '../lib/page-meta';
 
 // The player comparison screen (T-M3-3, FR-13, FR-14). The compare
 // landing's "Compare Players" and the player card's "Compare this player"
@@ -68,6 +69,12 @@ export default function PlayerCompareScreen() {
   // is the compare landing, not a retry.
   const tagA = normalizeTagInput(searchParams.get('a') ?? '');
   const tagB = normalizeTagInput(searchParams.get('b') ?? '');
+
+  usePageMeta({
+    title: tagA.ok && tagB.ok ? `${tagA.tag} vs ${tagB.tag}` : 'Player Comparison',
+    description:
+      'Compare two Clash of Clans players side by side across rushed score, heroes, trophies, and war stars.',
+  });
 
   if (!tagA.ok || !tagB.ok) {
     return (
@@ -136,6 +143,11 @@ function PlayerCompareView({ tagA, tagB }: PlayerCompareViewProps) {
     staleTime: PLAYER_STALE_TIME_MS,
     retry: (failureCount, error) => retryPolicy(failureCount, error),
     retryDelay: (failureCount, error) => retryDelay(failureCount, error),
+  });
+
+  usePageMeta({
+    title: `${queryA.data?.name ?? tagA} vs ${queryB.data?.name ?? tagB}`,
+    description: `Side-by-side Clash of Clans player comparison between ${queryA.data?.name ?? tagA} and ${queryB.data?.name ?? tagB}.`,
   });
 
   const busyRetrying =
