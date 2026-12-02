@@ -74,7 +74,7 @@ expanded in section 6 below.
 | UR-02 | As a clan co-leader, I want to see which members never donate back, ranked worst-first, so that I can address imbalances before they demoralize the givers | F-05, F-07 | P0 | Draft |
 | UR-03 | As a player, I want to audit my own account, so that I can decide what to upgrade next | F-03, F-06 | P0 | Draft |
 | UR-04 | As a war organizer, I want to see who actually uses their war attacks, so that I can build a reliable war roster | F-08, F-09 | P1 | Draft |
-| UR-05 | As a visitor, I want to use the site with no account and no tutorial, so that I get value in seconds | F-01, F-12 | P0 | Draft |
+| UR-05 | As a visitor, I want to use the site with no account and no tutorial, so that I get value in seconds | F-01, F-12 | P0 | Done |
 | UR-06 | As a student demoing the project, I want to search the grader's own clan live and get a result in seconds, so that the demo lands | F-01, F-02, F-12 | P0 | Draft |
 
 ## 4. Functional requirements

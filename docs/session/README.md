@@ -66,3 +66,4 @@ One file per session, copied from [_template.md](_template.md), named
 | 11-22-2026 | 59 | [11-22-2026-session-59](./11-22-2026-session-59.md) |
 | 11-23-2026 | 60 | [11-23-2026-session-60](./11-23-2026-session-60.md) |
 | 12-01-2026 | 61 | [12-01-2026-session-61](./12-01-2026-session-61.md) |
+| 12-01-2026 | 62 | [12-01-2026-session-62](./12-01-2026-session-62.md) |
