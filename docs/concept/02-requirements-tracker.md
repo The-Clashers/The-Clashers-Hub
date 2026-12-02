@@ -119,7 +119,7 @@ or a verification method; vague terms are excluded.
 | ID | Category | Requirement | Status |
 |---|---|---|---|
 | NFR-01 | Cost | Zero paid services: hosting, CI, and game API access all run on free tiers | Draft |
-| NFR-02 | Performance | Cached responses render in under 1 s and cold (uncached) responses in under 5 s, measured as the median over ten loads of the clan detail screen on a standard broadband connection against the deployed site | Draft |
+| NFR-02 | Performance | Cached responses render in under 1 s and cold (uncached) responses in under 5 s, measured as the median over ten loads of the clan detail screen on a standard broadband connection against the deployed site | Building |
 | NFR-03 | Reliability | Every game API call passes a server-side TTL cache; the browser never calls the game API directly; an upstream 429 maps to an automatic retry with backoff, not an error screen | Draft |
 | NFR-04 | Security | The API key exists only in server-side environment settings; never committed, never in the browser bundle, verified by a CI scan of the built bundle | Draft |
 | NFR-05 | Compatibility | Responsive from 360 px (phone web) to 1440 px+ (desktop); the roster switches table to cards below 768 px | Draft |
