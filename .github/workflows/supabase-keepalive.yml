@@ -1,0 +1,62 @@
+# Keep the Supabase free-tier Postgres database active and run the 3-tier
+# storage maintenance sweep every 3 days (prevents Supabase's 7-day inactivity
+# pause, NFR-10 / SR-21).
+#
+# Primary path: GET ${SITE_URL}/api/stats?maintenance=1 (with CRON_SECRET).
+# Fallback path (before /api/stats is deployed): POST directly to Supabase's
+# run_storage_maintenance RPC using SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.
+
+name: Supabase Keepalive
+
+on:
+  schedule:
+    - cron: '0 4 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    name: Run storage maintenance & DB keepalive
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Run maintenance keepalive
+        run: |
+          if [ -n "$SITE_URL" ] && [ -n "$CRON_SECRET" ]; then
+            target="${SITE_URL%/}/api/stats?maintenance=1"
+            echo "Calling $target"
+            code=$(curl -sS -o /tmp/keepalive.json -w "%{http_code}" \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "$target")
+            cat /tmp/keepalive.json
+            echo ""
+            if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+              echo "Keepalive failed with HTTP $code"
+              exit 1
+            fi
+          elif [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            target="${SUPABASE_URL%/}/rest/v1/rpc/run_storage_maintenance"
+            echo "Calling Supabase RPC $target"
+            code=$(curl -sS -o /tmp/keepalive.json -w "%{http_code}" \
+              -X POST \
+              -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+              -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{}' \
+              "$target")
+            cat /tmp/keepalive.json
+            echo ""
+            if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+              echo "Supabase RPC keepalive failed with HTTP $code"
+              exit 1
+            fi
+          else
+            echo "Keepalive secrets not configured yet (set SITE_URL + CRON_SECRET, or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY). Skipping."
+          fi
