@@ -127,7 +127,7 @@ or a verification method; vague terms are excluded.
 | NFR-07 | Maintainability | Pure TypeScript engines with table-driven unit tests and at least 90% line coverage | Draft |
 | NFR-08 | Maintainability | CI gate: typecheck, lint, unit tests, and a production build must pass before merge | Draft |
 | NFR-09 | Maintainability | A new developer clones and runs the app in under 10 minutes without the API key (fixtures mode) | Draft |
-| NFR-10 | Capacity / Storage | Supabase free-tier Postgres usage stays under the 500 MB ceiling (`<= 303.5 MB` budgeted cap, `< 350 MB` Green watermark, automated eviction above `350 MB` and `425 MB`) and never pauses from 7-day inactivity ([10 §3](./10-database-and-isr-architecture.md)) | Draft |
+| NFR-10 | Capacity / Storage | Supabase free-tier Postgres usage stays under the 500 MB ceiling (`<= 303.5 MB` budgeted cap, `< 350 MB` Green watermark, automated eviction above `350 MB` and `425 MB`) and never pauses from 7-day inactivity ([10 §3](./10-database-and-isr-architecture.md)) | Building |
 
 ## 6. System requirements for the expanded user stories
 
@@ -183,7 +183,7 @@ SR-08 to SR-19.
 | ID | System requirement | Status |
 |---|---|---|
 | SR-20 | Public GET routes emit `Cache-Control: public, max-age=0, s-maxage=<TTL>, stale-while-revalidate=<SWR>` plus `fetchedAt` epoch ms in every `200` body, backed by a projected `public.api_cache` L3 SWR store (`server/cache-projector.ts`) with `waitUntil` background revalidation and stale-if-error fallback | Draft |
-| SR-21 | Supabase Postgres schema enforces RLS (`auth.uid() = user_id`), 1:1 CoC account constraints (`user_id` PK and `player_tag` unique on `linked_coc_accounts`), per-user row-cap triggers (25 bookmarks, 10 compare pairs, 10 recent searches, 90 scalar snapshots per tag), `run_storage_maintenance()` 3-tier watermark pruning, and a 3-day keepalive schedule | Draft |
+| SR-21 | Supabase Postgres schema enforces RLS (`auth.uid() = user_id`), 1:1 CoC account constraints (`user_id` PK and `player_tag` unique on `linked_coc_accounts`), per-user row-cap triggers (25 bookmarks, 10 compare pairs, 10 recent searches, 90 scalar snapshots per tag), `run_storage_maintenance()` 3-tier watermark pruning, and a 3-day keepalive schedule | Done |
 | SR-22 | Proxy fetches atomically upsert in-place summary counters in `public.entity_stats` and `public.platform_stats_daily` (zero raw event logs) and feed `GET /api/stats` (`s-maxage=300, stale-while-revalidate=1800`) for Home, `/clans`, `/player/:tag`, and `/compare` | Draft |
 | SR-23 | Browser Supabase Auth (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) implements login and session state across `/auth`, `/profile`, and `/settings` while recording `terms_accepted_at` and `terms_version` from `/terms`; `SUPABASE_SERVICE_ROLE_KEY` stays server-only and is scanned in CI (`scripts/scan-bundle-secrets.mjs`) | Draft |
 | SR-24 | `POST /api/account/bind-coc` verifies a caller's Supabase JWT, calls `POST /players/{tag}/verifytoken` through the proxy, upserts the 1:1 binding in `public.linked_coc_accounts`, seeds an initial progression snapshot, and discards the in-game token immediately; invalid tokens return `422 { "error": "invalid_coc_token" }` | Draft |
