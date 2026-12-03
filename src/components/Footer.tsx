@@ -77,7 +77,7 @@ export default function Footer() {
               <Text style={styles.brandTitle}>The Clashers Hub</Text>
             </Pressable>
             <Text style={styles.brandDescription}>
-              Clan and player analytics for Clash of Clans, live and login-free.
+              Clan and player analytics for Clash of Clans.
               Raw game data turned into actionable verdicts.
             </Text>
             <View style={styles.techPill}>

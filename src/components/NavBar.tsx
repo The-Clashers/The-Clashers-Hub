@@ -145,7 +145,7 @@ function BrandMark({
         </Text>
         {showMicro ? (
           <Text style={styles.brandMicro} numberOfLines={1}>
-            clan and player analytics, live and login-free
+            clan and player analytics
           </Text>
         ) : null}
       </View>
