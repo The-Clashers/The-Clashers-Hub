@@ -1,6 +1,6 @@
 # The Clashers Hub
 
-Clan and player analytics for Clash of Clans, powered by live game data, Edge ISR caching, and CoC-bound accounts.
+Clan and player analytics for Clash of Clans, powered by live game data and client-side scoring engines.
 
 The in-game profile shows raw counters, and stat trackers show walls of numbers. Neither directly answers whether an account is rushed, who fails to donate back on a clan roster, or who is ready for war. The Clashers Hub turns raw public game data into computed verdicts directly in the browser.
 
@@ -20,11 +20,11 @@ The in-game profile shows raw counters, and stat trackers show walls of numbers.
 
 ## Architecture and Design Principles
 
-1. **Supabase 500 MB Free-Tier Persistence & CoC-Bound Accounts (M5):** Milestone 5 ([Concept Doc 10](docs/concept/10-database-and-isr-architecture.md)) adds a **4-layer Edge ISR + Supabase Postgres SWR cache**, **user login and account creation (`/auth`)**, **1:1 Clash of Clans account binding** per user (via `POST /players/{tag}/verifytoken`), **compact scalar progression history**, and **live community statistics** engineered under a strict `303.5 MB` operational cap inside Supabase's 500 MB free tier.
-2. **Key Isolation Boundary:** `COC_API_TOKEN` and `SUPABASE_SERVICE_ROLE_KEY` exist strictly on the serverless proxy tier (`/api/*` and `server/`). The client bundle contains zero server credentials.
-3. **Client-Side Analysis Engines:** All progression audits, rushed calculations, and donation ratio verdicts execute in the browser as pure TypeScript modules with unit tests.
-4. **Locally Bundled Reference Data:** Upgrade cap tables, super-troop normalizations, and game unit assets are bundled locally, eliminating unnecessary runtime API calls.
-5. **React Native for Web:** The entire UI is built with React Native components (`View`, `Text`, `StyleSheet`, `Pressable`, `react-native-svg`) rendered cleanly to the browser DOM.
+1. **Key Isolation Boundary:** `COC_API_TOKEN` (and `SUPABASE_SERVICE_ROLE_KEY` for M5) exist strictly on the serverless proxy tier (`/api/*` and `server/`). The client bundle contains zero server credentials, verified by `npm run scan:secrets`.
+2. **Client-Side Analysis Engines:** All progression audits, rushed calculations, and donation ratio verdicts execute in the browser as pure TypeScript modules with unit tests.
+3. **Locally Bundled Reference Data:** Upgrade cap tables, super-troop normalizations, and game unit assets are bundled locally, eliminating unnecessary runtime API calls.
+4. **React Native for Web:** The entire UI is built with React Native components (`View`, `Text`, `StyleSheet`, `Pressable`, `react-native-svg`) rendered cleanly to the browser DOM.
+5. **M5 Database & Accounts (Schema Ready, Runtime Planned):** Milestone 5 ([Concept Doc 10](docs/concept/10-database-and-isr-architecture.md)) defines the Supabase 500 MB free-tier schema, row-cap triggers, and retention RPC in `supabase/migrations/`. Runtime Supabase Auth (`/auth`), 1:1 CoC account binding, and Postgres SWR caching are planned for M5 and are not yet wired into `src/` or `server/`.
 
 ---
 
@@ -39,8 +39,8 @@ The in-game profile shows raw counters, and stat trackers show walls of numbers.
 | Server State | TanStack Query |
 | Graphics | `react-native-svg` |
 | Font | `@fontsource-variable/inter` |
-| API Tier | Vercel Serverless Functions (Node.js) + Edge ISR |
-| Database & Auth | Supabase Free Tier (Postgres 500 MB + Auth, M5) |
+| API Tier | Vercel Serverless Functions (Node.js) + In-Memory TTL Cache |
+| Database & Auth (M5) | Supabase Free Tier (Postgres schema & retention SQL ready; runtime integration planned) |
 | Game Data Proxy | RoyaleAPI Proxy (`cocproxy.royaleapi.dev`) |
 | Test Runner | Vitest |
 
