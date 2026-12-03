@@ -184,7 +184,7 @@ export function BrandShield({
         fill={color.accent}
       />
       <Path
-        d="M12 8.1l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6z"
+        d="M12 8.2 L12.79 10.31 L15.04 10.41 L13.28 11.82 L13.88 13.99 L12 12.75 L10.12 13.99 L10.72 11.82 L8.96 10.41 L11.21 10.31 Z"
         fill={color.textOnAccent}
       />
     </Svg>
