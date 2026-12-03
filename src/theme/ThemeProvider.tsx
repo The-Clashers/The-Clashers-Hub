@@ -52,15 +52,8 @@ function writeStoredName(name: ThemeName): void {
   }
 }
 
-function systemName(): ThemeName {
-  if (typeof window === 'undefined' || !window.matchMedia) return 'light';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light';
-}
-
 function resolveInitialName(): ThemeName {
-  return readStoredName() ?? systemName();
+  return readStoredName() ?? 'light';
 }
 
 export interface ThemeProviderProps {
@@ -74,21 +67,6 @@ export function ThemeProvider({ children, initialName }: ThemeProviderProps) {
   );
   const { width } = useWindowDimensions();
   const density = densityFor(width);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = (event: MediaQueryListEvent) => {
-      if (readStoredName() !== null) return;
-      setNameState(event.matches ? 'dark' : 'light');
-    };
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', handler);
-      return () => mq.removeEventListener('change', handler);
-    }
-    mq.addListener(handler);
-    return () => mq.removeListener(handler);
-  }, []);
 
   useEffect(() => {
     if (typeof Appearance === 'undefined' || !Appearance.setColorScheme) {

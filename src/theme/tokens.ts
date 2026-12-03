@@ -87,7 +87,7 @@ export const lightColors: ColorTokens = {
   panelRaised: 'rgba(255, 255, 255, 0.78)',
   panelBorder: 'rgba(15, 23, 42, 0.08)',
   panelBorderStrong: 'rgba(15, 23, 42, 0.18)',
-  panelHighlight: 'rgba(255, 255, 255, 0.90)',
+  panelHighlight: 'rgba(15, 23, 42, 0.08)',
   hairline: 'rgba(15, 23, 42, 0.06)',
   fillQuiet: 'rgba(15, 23, 42, 0.07)',
 
@@ -136,7 +136,7 @@ export const darkColors: ColorTokens = {
   panelRaised: 'rgba(28, 34, 46, 0.72)',
   panelBorder: 'rgba(226, 232, 240, 0.08)',
   panelBorderStrong: 'rgba(226, 232, 240, 0.18)',
-  panelHighlight: 'rgba(255, 255, 255, 0.06)',
+  panelHighlight: 'rgba(226, 232, 240, 0.08)',
   hairline: 'rgba(226, 232, 240, 0.06)',
   fillQuiet: 'rgba(226, 232, 240, 0.09)',
 
