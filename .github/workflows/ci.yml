@@ -69,6 +69,8 @@ jobs:
         run: npm run scan:secrets
         env:
           COC_API_TOKEN: ${{ secrets.COC_API_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
