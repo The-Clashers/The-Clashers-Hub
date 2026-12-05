@@ -5,7 +5,15 @@
 // the same code runs on the function platform and in the local dev server.
 
 import { TtlCache } from './cache';
-import { fetchUpstream, UpstreamBusyError, UpstreamUnreachableError } from './upstream';
+import { projectPayload, type RouteKind } from './cache-projector';
+import {
+  createSupabaseCache,
+  ROUTE_CACHE_POLICY,
+  scheduleBackground,
+  type SupabaseCacheClient,
+  type WaitUntilFn,
+} from './supabase-cache';
+import { fetchUpstream, UpstreamBusyError, UpstreamUnreachableError, type UpstreamResponse } from './upstream';
 import { encodeTag, normalizeTag } from './tags';
 import * as contract from './contract';
 
@@ -95,11 +103,12 @@ export function classifyWarlog(status: number, body: string): Outcome {
   return classifyUpstream(status, body);
 }
 
-/** Injects the age field (seconds since the upstream fetch) into a success body. */
+/** Injects fetchedAt (epoch ms) and age (seconds since the upstream fetch) into a success body. */
 export function withAge(body: string, storedAt: number, now: number = Date.now()): string {
   try {
     const parsed: unknown = JSON.parse(body);
     if (isRecord(parsed)) {
+      parsed.fetchedAt = storedAt;
       parsed.age = Math.max(0, Math.floor((now - storedAt) / 1_000));
       return JSON.stringify(parsed);
     }
@@ -238,7 +247,8 @@ export function parseSearchQuery(url: URL): { ok: true; query: SearchQuery } | {
 
 // ---------- shared serving engine ----------
 
-interface RouteDefinition {
+export interface RouteDefinition {
+  routeKind: RouteKind;
   cache: TtlCache;
   ttlMs: number;
   negativeTtlMs: number;
@@ -247,56 +257,185 @@ interface RouteDefinition {
   /** Included in not_found bodies for tag routes. */
   tag?: string;
   classify: Classifier;
+  supabaseCache?: SupabaseCacheClient | null;
+  waitUntil?: WaitUntilFn;
+  fetchUpstreamImpl?: (path: string) => Promise<UpstreamResponse>;
+  now?: () => number;
 }
 
-async function serve(definition: RouteDefinition): Promise<Response> {
+let cachedSupabaseClient: SupabaseCacheClient | null | undefined;
+function defaultSupabaseCache(): SupabaseCacheClient | null {
+  if (cachedSupabaseClient === undefined) {
+    cachedSupabaseClient = createSupabaseCache();
+  }
+  return cachedSupabaseClient;
+}
+
+async function fetchAndClassify(
+  definition: RouteDefinition,
+): Promise<Outcome> {
+  const doUpstream = definition.fetchUpstreamImpl ?? fetchUpstream;
+  try {
+    const response = await doUpstream(definition.upstreamPath);
+    return definition.classify(response.status, response.body);
+  } catch (error) {
+    if (error instanceof UpstreamBusyError) {
+      return { kind: 'busy', retryAfterSeconds: error.retryAfterSeconds };
+    }
+    if (error instanceof UpstreamUnreachableError) {
+      return { kind: 'unreachable' };
+    }
+    throw error;
+  }
+}
+
+export async function serve(definition: RouteDefinition): Promise<Response> {
+  const nowFn = definition.now ?? Date.now;
+  const nowMs = nowFn();
+  const policy = ROUTE_CACHE_POLICY[definition.routeKind];
+  const edgeHeader = contract.edgeCacheControl(policy.freshSeconds, policy.edgeSwrSeconds);
+
   const cached = definition.cache.get(definition.cacheKey);
   if (cached) {
     if (cached.status === 200) {
-      return contract.rawJson(200, withAge(cached.body, cached.storedAt), { 'x-cache': 'HIT' });
+      return contract.rawJson(200, withAge(cached.body, cached.storedAt, nowMs), {
+        'x-cache': 'HIT',
+        'cache-control': edgeHeader,
+      });
     }
     return contract.rawJson(cached.status, cached.body, { 'x-cache': 'HIT' });
   }
 
-  let outcome: Outcome;
-  try {
-    const response = await fetchUpstream(definition.upstreamPath);
-    outcome = definition.classify(response.status, response.body);
-  } catch (error) {
-    if (error instanceof UpstreamBusyError) {
-      outcome = { kind: 'busy', retryAfterSeconds: error.retryAfterSeconds };
-    } else if (error instanceof UpstreamUnreachableError) {
-      outcome = { kind: 'unreachable' };
-    } else {
-      throw error;
+  const l3Client =
+    definition.supabaseCache === undefined ? defaultSupabaseCache() : definition.supabaseCache;
+  const l3Hit = l3Client ? await l3Client.get(definition.cacheKey, nowMs) : null;
+
+  const storeSuccess = (rawBody: string, isPrivateWarlog: boolean): { body: string; fetchedAtMs: number } => {
+    const projected = isPrivateWarlog ? PRIVATE_WARLOG_BODY : projectPayload(definition.routeKind, rawBody);
+    const fetchedAtMs = nowFn();
+    definition.cache.set(
+      definition.cacheKey,
+      { status: 200, body: projected, storedAt: fetchedAtMs },
+      definition.ttlMs,
+    );
+    if (l3Client) {
+      scheduleBackground(
+        l3Client.upsert({
+          cacheKey: definition.cacheKey,
+          routeKind: definition.routeKind,
+          status: 200,
+          body: projected,
+          fetchedAtMs,
+        }),
+        definition.waitUntil,
+      );
     }
+    return { body: projected, fetchedAtMs };
+  };
+
+  if (l3Hit && l3Hit.state === 'fresh') {
+    const remainingFreshMs = Math.max(
+      1_000,
+      policy.freshSeconds * 1_000 - Math.max(0, nowMs - l3Hit.fetchedAtMs),
+    );
+    if (l3Hit.status === 200) {
+      definition.cache.set(
+        definition.cacheKey,
+        { status: 200, body: l3Hit.body, storedAt: l3Hit.fetchedAtMs },
+        Math.min(definition.ttlMs, remainingFreshMs),
+      );
+      if (l3Client) {
+        scheduleBackground(l3Client.touch(definition.cacheKey, nowMs), definition.waitUntil);
+      }
+      return contract.rawJson(200, withAge(l3Hit.body, l3Hit.fetchedAtMs, nowMs), {
+        'x-cache': 'SUPABASE-HIT',
+        'cache-control': edgeHeader,
+      });
+    }
+    definition.cache.set(
+      definition.cacheKey,
+      { status: l3Hit.status, body: l3Hit.body, storedAt: l3Hit.fetchedAtMs },
+      definition.negativeTtlMs,
+    );
+    return contract.rawJson(l3Hit.status, l3Hit.body, { 'x-cache': 'SUPABASE-HIT' });
   }
+
+  if (l3Hit && l3Hit.state === 'stale' && l3Hit.status === 200) {
+    if (l3Client) {
+      scheduleBackground(
+        (async () => {
+          const outcome = await fetchAndClassify(definition);
+          if (outcome.kind === 'data') {
+            storeSuccess(outcome.body, false);
+          } else if (outcome.kind === 'private') {
+            storeSuccess(PRIVATE_WARLOG_BODY, true);
+          }
+        })(),
+        definition.waitUntil,
+      );
+    }
+    return contract.rawJson(200, withAge(l3Hit.body, l3Hit.fetchedAtMs, nowMs), {
+      'x-cache': 'SUPABASE-STALE',
+      'cache-control': edgeHeader,
+    });
+  }
+
+  const outcome = await fetchAndClassify(definition);
 
   switch (outcome.kind) {
     case 'data': {
-      const storedAt = Date.now();
-      definition.cache.set(definition.cacheKey, { status: 200, body: outcome.body, storedAt }, definition.ttlMs);
-      return contract.rawJson(200, withAge(outcome.body, storedAt), { 'x-cache': 'MISS' });
+      const { body, fetchedAtMs } = storeSuccess(outcome.body, false);
+      return contract.rawJson(200, withAge(body, fetchedAtMs, fetchedAtMs), {
+        'x-cache': 'MISS',
+        'cache-control': edgeHeader,
+      });
     }
     case 'private': {
-      const storedAt = Date.now();
-      definition.cache.set(definition.cacheKey, { status: 200, body: PRIVATE_WARLOG_BODY, storedAt }, definition.ttlMs);
-      return contract.rawJson(200, withAge(PRIVATE_WARLOG_BODY, storedAt), { 'x-cache': 'MISS' });
+      const { body, fetchedAtMs } = storeSuccess(PRIVATE_WARLOG_BODY, true);
+      return contract.rawJson(200, withAge(body, fetchedAtMs, fetchedAtMs), {
+        'x-cache': 'MISS',
+        'cache-control': edgeHeader,
+      });
     }
     case 'notFound': {
       const body = JSON.stringify(
         definition.tag === undefined ? { error: 'not_found' } : { error: 'not_found', tag: definition.tag },
       );
+      const fetchedAtMs = nowFn();
       definition.cache.set(
         definition.cacheKey,
-        { status: 404, body, storedAt: Date.now() },
+        { status: 404, body, storedAt: fetchedAtMs },
         definition.negativeTtlMs,
       );
+      if (l3Client) {
+        scheduleBackground(
+          l3Client.upsert({
+            cacheKey: definition.cacheKey,
+            routeKind: definition.routeKind,
+            status: 404,
+            body,
+            fetchedAtMs,
+          }),
+          definition.waitUntil,
+        );
+      }
       return contract.rawJson(404, body, { 'x-cache': 'MISS' });
     }
     case 'busy':
+      if (l3Hit && l3Hit.status === 200) {
+        return contract.rawJson(200, withAge(l3Hit.body, l3Hit.fetchedAtMs, nowMs), {
+          'x-cache': 'STALE-IF-ERROR',
+          'cache-control': 'no-store',
+        });
+      }
       return contract.upstreamBusy(outcome.retryAfterSeconds);
     case 'unreachable':
+      if (l3Hit && l3Hit.status === 200) {
+        return contract.rawJson(200, withAge(l3Hit.body, l3Hit.fetchedAtMs, nowMs), {
+          'x-cache': 'STALE-IF-ERROR',
+          'cache-control': 'no-store',
+        });
+      }
       return contract.upstreamUnreachable();
     case 'badRequest':
       return contract.badRequest(outcome.detail);
@@ -345,6 +484,7 @@ export const handleSearch: RouteHandler = async (request) => {
     const parsed = parseSearchQuery(new URL(request.url));
     if (!parsed.ok) return contract.badRequest(parsed.detail);
     return await serve({
+      routeKind: 'search',
       cache: searchCache,
       ttlMs: TTL.search,
       negativeTtlMs: NEGATIVE_TTL_MS,
@@ -374,6 +514,7 @@ async function serveTagRoute(
 
   try {
     return await serve({
+      routeKind: routeName,
       cache,
       ttlMs: ttlMs,
       negativeTtlMs: NEGATIVE_TTL_MS,

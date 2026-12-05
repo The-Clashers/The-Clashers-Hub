@@ -9,6 +9,7 @@
 // object.
 
 import { leagueTierNumber } from './league-tiers';
+import { computeAgeSeconds } from '../lib/refresh';
 
 /** The five war frequency values the game API (and the tier) accept. */
 export type WarFrequency =
@@ -210,7 +211,7 @@ export function parseSearchPayload(parsed: unknown): SearchPage {
   const cursors = isRecord(paging.cursors) ? paging.cursors : {};
   const after =
     typeof cursors.after === 'string' && cursors.after.length > 0 ? cursors.after : null;
-  const age = typeof parsed.age === 'number' ? parsed.age : 0;
+  const age = computeAgeSeconds(parsed.fetchedAt, parsed.age);
   return {
     items: parsed.items.map(toSearchClanItem),
     after,

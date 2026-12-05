@@ -1,3 +1,5 @@
+import { computeAgeSeconds } from '../lib/refresh';
+
 // Typed client for our own GET /api/clan/:tag/war route (the current war).
 //
 // The serverless tier (server/routes.ts) proxies the game API's
@@ -204,7 +206,7 @@ function toCurrentWarResponse(parsed: unknown): CurrentWarResponse {
   if (!isRecord(parsed)) {
     throw new WarFetchError({ kind: 'bad_request', detail: 'response was not a JSON object' });
   }
-  const age = typeof parsed.age === 'number' ? parsed.age : 0;
+  const age = computeAgeSeconds(parsed.fetchedAt, parsed.age);
   if (parsed.private === true) {
     return {
       private: true,

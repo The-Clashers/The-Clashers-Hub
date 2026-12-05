@@ -17,3 +17,20 @@ export function upstreamConfig(): UpstreamConfig {
   const baseUrl = (process.env.COC_API_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, '');
   return { token, baseUrl };
 }
+
+export interface SupabaseConfig {
+  url: string;
+  serviceRoleKey: string;
+}
+
+/**
+ * Server-only Supabase credentials for L3 SWR cache and admin writes.
+ * Returns null when unconfigured so unit tests and no-DB local runs
+ * degrade cleanly to L2 + upstream.
+ */
+export function supabaseConfig(): SupabaseConfig | null {
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!url || !serviceRoleKey) return null;
+  return { url, serviceRoleKey };
+}

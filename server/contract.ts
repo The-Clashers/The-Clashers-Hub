@@ -8,6 +8,15 @@ const JSON_HEADERS: Record<string, string> = {
   'cache-control': 'no-store',
 };
 
+/**
+ * Vercel Edge ISR Cache-Control header for public read routes
+ * (docs/concept/10-database-and-isr-architecture.md section 2.2).
+ * Browser disk cache stays bypassed (max-age=0) because TanStack Query owns L0.
+ */
+export function edgeCacheControl(ttlSeconds: number, swrSeconds: number): string {
+  return `public, max-age=0, s-maxage=${ttlSeconds}, stale-while-revalidate=${swrSeconds}`;
+}
+
 export function jsonResponse(status: number, body: unknown, extraHeaders: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...JSON_HEADERS, ...extraHeaders } });
 }

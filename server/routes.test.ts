@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { classifyUpstream, classifyWarlog, parseSearchQuery, tagFromPath, withAge } from './routes';
+import { describe, expect, it, vi } from 'vitest';
+import { TtlCache } from './cache';
+import { classifyUpstream, classifyWarlog, parseSearchQuery, serve, tagFromPath, withAge } from './routes';
+import type { SupabaseCacheClient } from './supabase-cache';
+import { UpstreamBusyError, UpstreamUnreachableError } from './upstream';
 
 describe('tagFromPath', () => {
   it('extracts the decoded tag segment from clan and player paths', () => {
@@ -62,12 +65,12 @@ describe('classifyWarlog', () => {
 });
 
 describe('withAge', () => {
-  it('injects the seconds since the upstream fetch', () => {
-    expect(withAge('{"a":1}', 1_000, 6_500)).toBe('{"a":1,"age":5}');
+  it('injects fetchedAt and seconds since the upstream fetch', () => {
+    expect(withAge('{"a":1}', 1_000, 6_500)).toBe('{"a":1,"fetchedAt":1000,"age":5}');
   });
 
   it('never reports a negative age for clock skew', () => {
-    expect(withAge('{"a":1}', 5_000, 4_000)).toBe('{"a":1,"age":0}');
+    expect(withAge('{"a":1}', 5_000, 4_000)).toBe('{"a":1,"fetchedAt":5000,"age":0}');
   });
 
   it('leaves non-object bodies verbatim', () => {
@@ -124,5 +127,138 @@ describe('parseSearchQuery', () => {
     const second = parseSearchQuery(new URL('http://x/api/search?name=two'));
     if (!first.ok || !second.ok) throw new Error('expected the queries to parse');
     expect(first.query.cacheKey).not.toBe(second.query.cacheKey);
+  });
+});
+
+describe('serve 4-layer ISR + Supabase SWR pipeline', () => {
+  it('returns fresh L3 row immediately with SUPABASE-HIT, fetchedAt, and Edge ISR Cache-Control', async () => {
+    const nowMs = 1_700_000_100_000;
+    const fetchedAtMs = nowMs - 45_000;
+    const touchMock = vi.fn(async () => {});
+    const supabaseCache: SupabaseCacheClient = {
+      get: vi.fn(async () => ({
+        state: 'fresh' as const,
+        status: 200,
+        body: '{"tag":"#ABC","name":"Alpha"}',
+        fetchedAtMs,
+      })),
+      upsert: vi.fn(async () => {}),
+      touch: touchMock,
+    };
+    const upstreamMock = vi.fn();
+    const bgTasks: Promise<unknown>[] = [];
+
+    const response = await serve({
+      routeKind: 'clan',
+      cache: new TtlCache(),
+      ttlMs: 180_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'clan|#ABC',
+      upstreamPath: '/clans/%23ABC',
+      classify: classifyUpstream,
+      supabaseCache,
+      fetchUpstreamImpl: upstreamMock,
+      waitUntil: (promise) => bgTasks.push(promise),
+      now: () => nowMs,
+    });
+
+    await Promise.all(bgTasks);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-cache')).toBe('SUPABASE-HIT');
+    expect(response.headers.get('cache-control')).toBe(
+      'public, max-age=0, s-maxage=180, stale-while-revalidate=1800',
+    );
+    expect(upstreamMock).not.toHaveBeenCalled();
+    expect(touchMock).toHaveBeenCalledWith('clan|#ABC', nowMs);
+    const body = await response.json();
+    expect(body).toEqual({ tag: '#ABC', name: 'Alpha', fetchedAt: fetchedAtMs, age: 45 });
+  });
+
+  it('returns stale L3 row immediately and runs waitUntil background revalidation', async () => {
+    const nowMs = 1_700_000_500_000;
+    const oldFetchedAtMs = nowMs - 400_000;
+    const upsertMock = vi.fn(async () => {});
+    const supabaseCache: SupabaseCacheClient = {
+      get: vi.fn(async () => ({
+        state: 'stale' as const,
+        status: 200,
+        body: '{"tag":"#P1","name":"OldName"}',
+        fetchedAtMs: oldFetchedAtMs,
+      })),
+      upsert: upsertMock,
+      touch: vi.fn(async () => {}),
+    };
+    const upstreamMock = vi.fn(async () => ({
+      status: 200,
+      body: JSON.stringify({ tag: '#P1', name: 'NewName', townHallLevel: 16, legendStatistics: { rank: 1 } }),
+    }));
+    const bgTasks: Promise<unknown>[] = [];
+
+    const response = await serve({
+      routeKind: 'player',
+      cache: new TtlCache(),
+      ttlMs: 300_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'player|#P1',
+      upstreamPath: '/players/%23P1',
+      classify: classifyUpstream,
+      supabaseCache,
+      fetchUpstreamImpl: upstreamMock,
+      waitUntil: (promise) => bgTasks.push(promise),
+      now: () => nowMs,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-cache')).toBe('SUPABASE-STALE');
+    expect(response.headers.get('cache-control')).toBe(
+      'public, max-age=0, s-maxage=300, stale-while-revalidate=3600',
+    );
+    const body = await response.json();
+    expect(body).toEqual({ tag: '#P1', name: 'OldName', fetchedAt: oldFetchedAtMs, age: 400 });
+
+    await Promise.all(bgTasks);
+    expect(upstreamMock).toHaveBeenCalledTimes(1);
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    const upserted = (upsertMock.mock.calls[0] as unknown as [{ body: string }])[0];
+    expect(JSON.parse(upserted.body)).toEqual({ tag: '#P1', name: 'NewName', townHallLevel: 16 });
+  });
+
+  it('serves stale-if-error from api_cache when upstream returns 429 or 502', async () => {
+    const nowMs = 1_700_001_000_000;
+    const oldFetchedAtMs = nowMs - 100_000_000;
+    const supabaseCache: SupabaseCacheClient = {
+      get: vi.fn(async () => ({
+        state: 'expired' as const,
+        status: 200,
+        body: '{"tag":"#ABC","name":"CachedClan"}',
+        fetchedAtMs: oldFetchedAtMs,
+      })),
+      upsert: vi.fn(async () => {}),
+      touch: vi.fn(async () => {}),
+    };
+
+    for (const error of [new UpstreamBusyError(30), new UpstreamUnreachableError()]) {
+      const response = await serve({
+        routeKind: 'clan',
+        cache: new TtlCache(),
+        ttlMs: 180_000,
+        negativeTtlMs: 30_000,
+        cacheKey: 'clan|#ABC',
+        upstreamPath: '/clans/%23ABC',
+        classify: classifyUpstream,
+        supabaseCache,
+        fetchUpstreamImpl: async () => {
+          throw error;
+        },
+        now: () => nowMs,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('x-cache')).toBe('STALE-IF-ERROR');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = (await response.json()) as { tag: string; fetchedAt: number };
+      expect(body.tag).toBe('#ABC');
+      expect(body.fetchedAt).toBe(oldFetchedAtMs);
+    }
   });
 });

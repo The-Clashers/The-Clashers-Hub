@@ -16,6 +16,8 @@
 // followed (rushed engine, achievements) grow this module rather than
 // replace it, the same promise the war client makes.
 
+import { computeAgeSeconds } from '../lib/refresh';
+
 /** Player tag in canonical form: leading #, uppercase, matches server/tags.ts. */
 export type PlayerTag = string;
 
@@ -353,7 +355,7 @@ function toPlayerResponse(parsed: unknown): PlayerResponse {
     heroes: toPlayerHeroArray(parsed.heroes),
     heroEquipment: toPlayerUnitArray(parsed.heroEquipment),
     achievements: toPlayerAchievementArray(parsed.achievements),
-    age: typeof parsed.age === 'number' ? parsed.age : 0,
+    age: computeAgeSeconds(parsed.fetchedAt, parsed.age),
   };
   return response;
 }

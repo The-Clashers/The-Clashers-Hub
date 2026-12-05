@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   REFRESH_COOLDOWN_MS,
   REFRESH_COOLDOWN_SECONDS,
+  computeAgeSeconds,
   cooldownRemainingSeconds,
   dataAgeHint,
 } from './refresh';
@@ -63,5 +64,24 @@ describe('dataAgeHint', () => {
     ['a long warlog TTL worth of age', 600, 'Cached, 10m ago'],
   ])('reads %s as "%s"', (_label, ageSeconds, expected) => {
     expect(dataAgeHint(ageSeconds)).toBe(expected);
+  });
+});
+
+describe('computeAgeSeconds', () => {
+  it('computes elapsed seconds from fetchedAt when present', () => {
+    const now = 1_700_000_050_000;
+    expect(computeAgeSeconds(now - 42_500, 0, now)).toBe(42);
+  });
+
+  it('clamps future fetchedAt (clock skew) to 0', () => {
+    const now = 1_700_000_000_000;
+    expect(computeAgeSeconds(now + 10_000, 99, now)).toBe(0);
+  });
+
+  it('falls back to fallbackAge when fetchedAt is absent or invalid', () => {
+    expect(computeAgeSeconds(undefined, 15)).toBe(15);
+    expect(computeAgeSeconds(null, 20.9)).toBe(20);
+    expect(computeAgeSeconds(0, 7)).toBe(7);
+    expect(computeAgeSeconds(undefined, undefined)).toBe(0);
   });
 });

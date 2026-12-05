@@ -20,6 +20,8 @@
 // parsed with the same tolerance for missing optional fields the rest of
 // the response gets.
 
+import { computeAgeSeconds } from '../lib/refresh';
+
 /** Clan tag in canonical form: leading #, uppercase, matches server/tags.ts. */
 export type ClanTag = string;
 
@@ -139,6 +141,8 @@ export interface ClanResponse {
    * visitor knows before opening the Log tab whether there is anything to
    * read. False when a degraded payload omits it. */
   isWarLogPublic: boolean;
+  /** Epoch ms when upstream answered; used with computeAgeSeconds under Edge ISR. */
+  fetchedAt?: number;
   /** Seconds since the upstream fetch; injected by the tier on every 200. */
   age: number;
 }
@@ -253,7 +257,8 @@ function toClanResponse(parsed: unknown): ClanResponse {
         .filter((entry): entry is ClanMember => entry !== null)
     : undefined;
   const description = typeof parsed.description === 'string' ? parsed.description : undefined;
-  const age = typeof parsed.age === 'number' ? parsed.age : 0;
+  const fetchedAt = typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : undefined;
+  const age = computeAgeSeconds(fetchedAt, parsed.age);
   const badgeUrls = isRecord(parsed.badgeUrls)
     ? {
         small: String(parsed.badgeUrls.small ?? ''),
@@ -281,6 +286,7 @@ function toClanResponse(parsed: unknown): ClanResponse {
     warWins,
     clanPoints,
     isWarLogPublic,
+    fetchedAt,
     age,
   };
 }
