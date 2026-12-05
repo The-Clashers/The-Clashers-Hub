@@ -28,6 +28,25 @@ export function cooldownRemainingSeconds(lastUsedAt: number, now: number): numbe
   return Math.ceil((REFRESH_COOLDOWN_MS - elapsedMs) / 1000);
 }
 
+/**
+ * Derives data age in whole seconds from an injected `fetchedAt` epoch ms
+ * timestamp (Edge ISR / Supabase SWR responses), falling back to `fallbackAge`
+ * when `fetchedAt` is absent (10 section 2.3).
+ */
+export function computeAgeSeconds(
+  fetchedAt: unknown,
+  fallbackAge?: unknown,
+  now: number = Date.now(),
+): number {
+  if (typeof fetchedAt === 'number' && Number.isFinite(fetchedAt) && fetchedAt > 0) {
+    return Math.max(0, Math.floor((now - fetchedAt) / 1000));
+  }
+  if (typeof fallbackAge === 'number' && Number.isFinite(fallbackAge)) {
+    return Math.max(0, Math.floor(fallbackAge));
+  }
+  return 0;
+}
+
 /** The hint for a response's age: "Cached, 12s ago" when the tier served
  * its cache (a positive age), "Fetched just now" when upstream answered
  * this very request. The injected age is the signal, so the screen never

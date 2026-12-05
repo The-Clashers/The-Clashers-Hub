@@ -27,6 +27,7 @@
 // tier param, this client grows the cursor field in the same PR.
 
 import { parseWarTimestamp } from './war';
+import { computeAgeSeconds } from '../lib/refresh';
 
 /** A war's outcome from the viewed clan's side. The game API reports
  * "win", "lose", or "tie" on finished regular wars. Two other readings
@@ -178,7 +179,7 @@ function toWarlogResponse(parsed: unknown): WarlogResponse {
   if (!isRecord(parsed)) {
     throw new WarlogFetchError({ kind: 'bad_request', detail: 'response was not a JSON object' });
   }
-  const age = typeof parsed.age === 'number' ? parsed.age : 0;
+  const age = computeAgeSeconds(parsed.fetchedAt, parsed.age);
   // The tier's private body (04 section 6): a designed state, returned
   // as a success so the screen renders the notice, never an error.
   if (parsed.private === true) {
