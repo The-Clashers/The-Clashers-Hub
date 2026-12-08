@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTheme, createBaseStyles, breakpointFor } from '../theme';
 import {
   attentionNoteStyle,
+  benchmarkNoteStyle,
   createClanLoadingStyles,
   createDonationBarStyles,
   createLogStyles,
@@ -60,6 +61,7 @@ import { busyRetryDelayMs, shouldRetryBusy } from '../lib/busy-retry';
 import { warFrequencyLabel } from '../lib/war-frequency';
 import { canonicalTagFromRoute, playerRouteFor } from '../lib/tag';
 import { recordRecentSearch } from '../lib/recent-searches';
+import { usePlatformStats } from '../lib/use-platform-stats';
 import { usePageMeta } from '../lib/page-meta';
 import {
   CLAN_ORDER,
@@ -952,6 +954,28 @@ function AttentionSection({
     navigate(playerRouteFor(tag));
   };
 
+  // The community donation benchmark (T-M5-3, 10 section 7.1): the
+  // community's average clan donation health read against this clan's own
+  // health share, the same 1:1 number the recorder stores. Hidden while
+  // offline (AC-11's graceful branch).
+  const { stats } = usePlatformStats();
+  const clanBenchmark = stats?.available === true ? stats.clanBenchmark : null;
+  const benchmarkNote = (() => {
+    if (clanBenchmark === null || clanBenchmark.avgDonationHealthPct === null) return null;
+    if (clanBenchmark.sampleCount < 1) return null;
+    const communityPct = Math.round(clanBenchmark.avgDonationHealthPct);
+    const ownShare = computeDonationBalance(members, DEFAULT_DONATION_TARGET).summary.healthShare;
+    const ownText =
+      ownShare === null ? 'no data yet' : `${Math.round(ownShare * 100)}% at target`;
+    const standing =
+      ownShare === null
+        ? ''
+        : ownShare * 100 >= communityPct
+          ? ' · above the community average'
+          : ' · below the community average';
+    return `Community benchmark: ${communityPct}% average donation health across ${clanBenchmark.sampleCount} audited clans · this clan ${ownText}${standing}`;
+  })();
+
   // The tab is a fresh view per visit: the target (and the ratio boxes'
   // drafts inside the input) start from the 1:1 default every time the
   // visitor opens the tab, because the boxes only mount here and a draft
@@ -1021,6 +1045,9 @@ function AttentionSection({
   return (
     <>
       <AttentionControls summary={balance.summary} onSelectTarget={setTarget} />
+      {benchmarkNote !== null ? (
+        <Text style={benchmarkNoteStyle(theme)}>{benchmarkNote}</Text>
+      ) : null}
       {warNote !== null ? <Text style={attentionNoteStyle(theme)}>{warNote}</Text> : null}
       {isCardPresentation ? (
         ordered.map((member, index) => (

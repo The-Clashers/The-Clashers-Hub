@@ -7,6 +7,10 @@ import RecentSearchesStrip from '../components/RecentSearchesStrip';
 import Gauge from '../components/Gauge';
 import CategoryBars, { type CategoryBarRow } from '../components/CategoryBars';
 import RatioFlag from '../components/RatioFlag';
+import PlatformPulse from '../components/PlatformPulse';
+import TrendingStrip from '../components/TrendingStrip';
+import { usePlatformStats } from '../lib/use-platform-stats';
+import { communityAvgRushedPct } from '../lib/th-peer-benchmark';
 import type { DonationVerdict } from '../lib/donation-balance';
 import { clanRouteFor, playerRouteFor } from '../lib/tag';
 import type { RecentSearchItem } from '../lib/recent-searches';
@@ -65,6 +69,17 @@ export default function HomeScreen() {
 
   usePageMeta({});
 
+  // The live platform stats (T-M5-3, FR-23): one shared query feeds the
+  // pulse strip, the showcase cards' community averages, and the trending
+  // section. Offline (or still loading) every one of them falls back to
+  // the sample constants this screen already carried (AC-11).
+  const { stats } = usePlatformStats();
+  const communityRushed =
+    stats?.available === true ? communityAvgRushedPct(stats.benchmarksByTh) : null;
+  const clanBenchmark = stats?.available === true ? stats.clanBenchmark : null;
+  const trendingClans = stats?.trending.clans ?? [];
+  const trendingPlayers = stats?.trending.players ?? [];
+
   const sampleBars: ReadonlyArray<CategoryBarRow> = useMemo(
     () => [
       { key: 'heroes', label: 'Heroes', percent: 4.8, color: theme.colors.success },
@@ -85,6 +100,10 @@ export default function HomeScreen() {
     }
   };
 
+  const handleTrendingSelect = (tag: string, kind: 'player' | 'clan') => {
+    navigate(kind === 'player' ? playerRouteFor(tag) : clanRouteFor(tag));
+  };
+
   return (
     <View style={base.appRoot}>
       <View style={base.screen}>
@@ -100,6 +119,11 @@ export default function HomeScreen() {
           <View style={[base.panelRaised, styles.heroPanel]}>
             <LookupSearch variant="hero" actionLabel="Search" />
             <RecentSearchesStrip onSelect={handleRecentSelect} />
+          </View>
+
+          {/* Platform Pulse: the live counters strip (T-M5-3) */}
+          <View style={styles.pulseWrap}>
+            <PlatformPulse counters={stats?.available === true ? stats.platform : null} />
           </View>
 
           {/* Quick link cards */}
@@ -146,6 +170,12 @@ export default function HomeScreen() {
                   />
                 </View>
                 <CategoryBars rows={sampleBars} />
+                {communityRushed !== null ? (
+                  <Text style={styles.liveNote}>
+                    Community average rushed {communityRushed.avgRushedPct}% across {' '}
+                    {communityRushed.sampleCount} audited profiles.
+                  </Text>
+                ) : null}
                 <Text style={styles.cardBody}>
                   Audits lab, heroes, and pets against Town Hall caps with super-troop normalization.
                 </Text>
@@ -181,6 +211,12 @@ export default function HomeScreen() {
                     <RatioFlag verdict={SAMPLE_WARN_VERDICT} />
                   </View>
                 </View>
+                {clanBenchmark !== null && clanBenchmark.avgDonationHealthPct !== null ? (
+                  <Text style={styles.liveNote}>
+                    Community average donation health {Math.round(clanBenchmark.avgDonationHealthPct)}% across{' '}
+                    {clanBenchmark.sampleCount} audited clans.
+                  </Text>
+                ) : null}
                 <Text style={styles.cardBody}>
                   Computes individual give/receive ratios against a target ratio (default 1:1) to identify leechers.
                 </Text>
@@ -220,6 +256,11 @@ export default function HomeScreen() {
                     <Text style={styles.compareValB}>22.3%</Text>
                   </View>
                 </View>
+                {trendingClans.length > 0 && trendingPlayers.length > 0 ? (
+                  <Text style={styles.liveNote}>
+                    Trending matchup: {trendingPlayers[0].name} vs {trendingClans[0].name}.
+                  </Text>
+                ) : null}
                 <Text style={styles.cardBody}>
                   Puts two players or two clans side-by-side metric-by-metric to settle who is further along.
                 </Text>
@@ -234,6 +275,20 @@ export default function HomeScreen() {
               </View>
             </View>
           </View>
+
+          {/* Trending Audited strip (T-M5-3): the live community's most-audited
+              entities as quick-jump chips; hidden entirely while offline. */}
+          {stats?.available === true ? (
+            <View style={styles.sectionWrap}>
+              <TrendingStrip
+                clans={trendingClans}
+                players={trendingPlayers}
+                title="Trending Audited"
+                caption="The clans and players this platform reads the most, straight from the live counters."
+                onSelect={handleTrendingSelect}
+              />
+            </View>
+          ) : null}
         </View>
       </View>
     </View>
@@ -256,6 +311,18 @@ function createStyles(t: ReturnType<typeof useTheme>['theme']) {
     heroPanel: {
       borderTopColor: c.panelHighlight,
       gap: t.spacing[3],
+    },
+    pulseWrap: {
+      marginTop: t.spacing[4],
+    },
+    // The live community notes inside the showcase cards: quieter than
+    // the card body but louder than a footnote, the accent ink the quick
+    // link arrows use.
+    liveNote: {
+      fontFamily: t.fontFamily.sans,
+      fontSize: t.fontSize.xs,
+      fontWeight: t.fontWeight.medium,
+      color: c.accentInk,
     },
     sectionWrap: {
       marginTop: t.spacing[6],
