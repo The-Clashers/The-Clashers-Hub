@@ -57,12 +57,27 @@ function retryAfterFrom(headerValue: string | null): number | null {
   return Math.min(seconds, MAX_RETRY_AFTER_S);
 }
 
-export async function fetchUpstream(path: string, options: UpstreamOptions = {}): Promise<UpstreamResponse> {
+async function requestUpstream(
+  method: 'GET' | 'POST',
+  path: string,
+  payload: unknown,
+  options: UpstreamOptions = {},
+): Promise<UpstreamResponse> {
   const { token, baseUrl } = upstreamConfig();
   const doFetch: FetchLike = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const backoffMs = options.backoffMs ?? DEFAULT_BACKOFF_MS;
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/json',
+  };
+  let body: string | undefined;
+  if (method === 'POST') {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(payload);
+  }
 
   let retryAfterSeconds: number | null = null;
 
@@ -72,8 +87,9 @@ export async function fetchUpstream(path: string, options: UpstreamOptions = {})
     let response: Response;
     try {
       response = await doFetch(`${baseUrl}${path}`, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        method,
+        headers,
+        body,
         signal: controller.signal,
       });
     } catch (cause) {
@@ -95,4 +111,16 @@ export async function fetchUpstream(path: string, options: UpstreamOptions = {})
   }
 
   throw new UpstreamBusyError(retryAfterSeconds ?? MAX_RETRY_AFTER_S);
+}
+
+export async function fetchUpstream(path: string, options: UpstreamOptions = {}): Promise<UpstreamResponse> {
+  return requestUpstream('GET', path, undefined, options);
+}
+
+export async function postUpstream(
+  path: string,
+  payload: unknown,
+  options: UpstreamOptions = {},
+): Promise<UpstreamResponse> {
+  return requestUpstream('POST', path, payload, options);
 }

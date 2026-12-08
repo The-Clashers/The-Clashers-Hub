@@ -24,6 +24,9 @@ import ProgressionGrid from '../components/ProgressionGrid';
 import RefreshControl from '../components/RefreshControl';
 import SkeletonBlock, { useSkeletonPulse } from '../components/SkeletonBlock';
 import UnitIcon from '../components/UnitIcon';
+import VerifiedOwnerBadge from '../components/VerifiedOwnerBadge';
+import { fetchPlayerVerifiedStatus } from '../api/account';
+import { useAuth } from '../auth';
 import { fetchPlayer, PlayerFetchError, type PlayerResponse } from '../api/player';
 import { busyRetryDelayMs, shouldRetryBusy } from '../lib/busy-retry';
 import {
@@ -229,6 +232,14 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const navigate = useNavigate();
+  const { linkedAccount } = useAuth();
+  const verifiedQuery = useQuery({
+    queryKey: ['player-verified', player.tag] as const,
+    queryFn: () => fetchPlayerVerifiedStatus(player.tag),
+    staleTime: PLAYER_STALE_TIME_MS,
+  });
+  const isVerifiedOwner =
+    linkedAccount?.playerTag === player.tag || verifiedQuery.data === true;
 
   // The reference frame (the owner's ask, 11-19): which maximum every
   // level pair and verdict on this screen names. "townHall" (the default,
@@ -342,9 +353,12 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
           <View style={[styles.headerLeagueCrest, styles.headerLeagueCrestEmpty]} />
         )}
         <View style={styles.identityText}>
-          <Text style={styles.playerName} numberOfLines={1}>
-            {player.name}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <Text style={styles.playerName} numberOfLines={1}>
+              {player.name}
+            </Text>
+            {isVerifiedOwner ? <VerifiedOwnerBadge /> : null}
+          </View>
           <View style={styles.identityMeta}>
             <Text style={styles.tagLine}>{player.tag}</Text>
             {player.clan ? (
