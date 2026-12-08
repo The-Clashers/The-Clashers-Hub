@@ -105,7 +105,7 @@ FR-18 are the team's original additions beyond the lab's example set.
 | FR-19 | cache public game-API responses across Vercel Edge ISR (`s-maxage` + `stale-while-revalidate`) and a shared Supabase SWR cache (`api_cache`) with stripped payloads and stale-if-error fallback | F-20 | P1 | Draft |
 | FR-20 | provide user account creation and login (`/auth`) backed by Supabase Auth with mandatory Terms & Data Privacy consent (`/terms`) | F-21 | P1 | Done |
 | FR-21 | allow each signed-in user account to bind a Clash of Clans player account (1:1 per user account) by verifying ownership via the official `POST /players/{tag}/verifytoken` in-game API token handshake without persisting the token | F-22 | P1 | Done |
-| FR-22 | persist compact scalar progression snapshots on-visit for bound villages (max 1/day on change, 90-row ring buffer), cloud-synced watchlists/compare pairs, and audit preferences | F-23 | P1 | Draft |
+| FR-22 | persist compact scalar progression snapshots on-visit for bound villages (max 1/day on change, 90-row ring buffer), cloud-synced watchlists/compare pairs, and audit preferences | F-23 | P1 | Building |
 | FR-23 | expose `GET /api/stats` and display live database-driven platform totals, trending entities, community showcase benchmarks, and Town Hall peer percentiles on Home and detail screens | F-24 | P1 | Done |
 | FR-24 | provide `/profile` (bound villages, progression trend, saved watchlist) and `/settings` (audit preferences, community-stats opt-in, JSON export, cloud history clear, and instant account deletion) screens | F-25 | P1 | Draft |
 
@@ -187,7 +187,7 @@ SR-08 to SR-19.
 | SR-22 | Proxy fetches atomically upsert in-place summary counters in `public.entity_stats` and `public.platform_stats_daily` (zero raw event logs) and feed `GET /api/stats` (`s-maxage=300, stale-while-revalidate=1800`) for Home, `/clans`, `/player/:tag`, and `/compare` | Done |
 | SR-23 | Browser Supabase Auth (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) implements login and session state across `/auth`, `/profile`, and `/settings` while recording `terms_accepted_at` and `terms_version` from `/terms`; `SUPABASE_SERVICE_ROLE_KEY` stays server-only and is scanned in CI (`scripts/scan-bundle-secrets.mjs`) | Done |
 | SR-24 | `POST /api/account/bind-coc` verifies a caller's Supabase JWT, calls `POST /players/{tag}/verifytoken` through the proxy, upserts the 1:1 binding in `public.linked_coc_accounts`, seeds an initial progression snapshot, and discards the in-game token immediately; invalid tokens return `422 { "error": "invalid_coc_token" }` | Done |
-| SR-25 | `public.player_progression_snapshots` records at most one 250-byte scalar row per day per bound tag when metrics change, and `src/lib/watchlist.ts` syncs `localStorage` and `user_saved_entities` cleanly across login/logout | Draft |
+| SR-25 | `public.player_progression_snapshots` records at most one 250-byte scalar row per day per bound tag when metrics change, and `src/lib/watchlist.ts` syncs `localStorage` and `user_saved_entities` cleanly across login/logout | Done |
 
 ## 7. Acceptance criteria
 

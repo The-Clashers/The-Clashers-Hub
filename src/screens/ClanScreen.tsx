@@ -40,6 +40,7 @@ import WarlogCard from '../components/WarlogCard';
 import SkeletonCard from '../components/Skeleton';
 import SkeletonBlock, { useSkeletonPulse } from '../components/SkeletonBlock';
 import Dropdown from '../components/Dropdown';
+import BookmarkToggle from '../components/BookmarkToggle';
 import { fetchClan, ClanFetchError, type ClanMember } from '../api/clan';
 import {
   attacksLeftFor,
@@ -61,6 +62,8 @@ import { busyRetryDelayMs, shouldRetryBusy } from '../lib/busy-retry';
 import { warFrequencyLabel } from '../lib/war-frequency';
 import { canonicalTagFromRoute, playerRouteFor } from '../lib/tag';
 import { recordRecentSearch } from '../lib/recent-searches';
+import { useWatchlist } from '../lib/use-watchlist';
+import { bookmarkTargetKey } from '../lib/watchlist';
 import { usePlatformStats } from '../lib/use-platform-stats';
 import { usePageMeta } from '../lib/page-meta';
 import {
@@ -473,6 +476,25 @@ function ClanSuccess({ clan, base, styles }: ClanSuccessProps) {
   const { width } = useWindowDimensions();
   const breakpoint = breakpointFor(width);
   const twoColumns = breakpoint === 'tablet' || breakpoint === 'desktop';
+
+  // The clan bookmark (T-M5-6, FR-22): the star toggle seats at the
+  // identity row's end, saving through useWatchlist (localStorage when
+  // signed out, user_saved_entities when signed in).
+  const watchlist = useWatchlist();
+  const bookmarkKey = bookmarkTargetKey(clan.tag);
+  const bookmarkSaved = watchlist.ready && watchlist.isSaved('clan_bookmark', bookmarkKey);
+  const [bookmarkError, setBookmarkError] = useState<string | null>(null);
+  const handleToggleBookmark = () => {
+    setBookmarkError(null);
+    void watchlist
+      .toggleBookmark({ kind: 'clan_bookmark', tag: clan.tag, label: clan.name })
+      .then((outcome) => {
+        if (outcome.saved && outcome.cloudError) {
+          setBookmarkError(outcome.cloudError);
+        }
+      });
+  };
+
   const badgeUri = clan.badgeUrls?.medium || clan.badgeUrls?.small;
   const locationName = clan.location?.name ?? 'No location';
   // The stat grid, ordered clan vitals first (what the clan is), then the
@@ -523,6 +545,19 @@ function ClanSuccess({ clan, base, styles }: ClanSuccessProps) {
             <Text style={styles.locationLine}>{locationName}</Text>
           </View>
         </View>
+      </View>
+
+      {/* The clan bookmark (T-M5-6): its own quiet row under the identity
+          line, right-aligned so it reads as the identity band's trailing
+          action without squeezing the clan name on narrow viewports. */}
+      <View style={styles.identityBookmark}>
+        <BookmarkToggle
+          saved={bookmarkSaved}
+          onPress={handleToggleBookmark}
+          error={bookmarkError}
+          label="Save Clan"
+          accessibilityLabel={`Save ${clan.name} to watchlist`}
+        />
       </View>
 
       {clan.description ? (

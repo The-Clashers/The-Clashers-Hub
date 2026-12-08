@@ -76,3 +76,4 @@ One file per session, copied from [_template.md](_template.md), named
 | 12-08-2026 | 69 | [12-08-2026-session-69](./12-08-2026-session-69.md) |
 | 12-08-2026 | 70 | [12-08-2026-session-70](./12-08-2026-session-70.md) |
 | 12-08-2026 | 71 | [12-08-2026-session-71](./12-08-2026-session-71.md) |
+| 12-08-2026 | 72 | [12-08-2026-session-72](./12-08-2026-session-72.md) |

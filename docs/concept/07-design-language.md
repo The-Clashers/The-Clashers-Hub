@@ -255,7 +255,10 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   boxes where a VS badge used to sit, level with the input line from tablet
   up and on its own centered row below it. One press runs the mode's submit
   (tags navigate to `/compare/players` or `/compare/clans`; a clan name opens
-  the picker) — the card carries no second launch button.
+  the picker) — the card carries no second launch button. Under the inputs
+  sits the saved-matchup row (T-M5-6): the `BookmarkToggle` star saves the
+  pair to the watchlist once both sides hold tags, with a teaching hint that
+  names the not-yet-savable state (a name still needs the picker first).
 - **Player comparison view:** `/compare/players?a=TAG&b=TAG` (two bare tags
   in the query string, the shareable form; a missing or malformed side is
   the designed "two player tags are needed" empty, never an error). The
@@ -301,7 +304,10 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   lines, a hairline divider, then a uniform stat grid: label-above-value
   cells, four per row from tablet up and two below, carrying the vitals
   (members, points, war wins, win streak), the war facts (frequency plus
-  the log's public/private status), and the join requirements. Breadcrumbs
+  the log's public/private status), and the join requirements. Under the
+  identity line sits the clan `BookmarkToggle` row (T-M5-6): the star
+  right-aligned on its own quiet row so it reads as the identity band's
+  trailing action without squeezing the name column. Breadcrumbs
   (`Home › Clans › <clan name>`) sit above the card with a full spacing
   step of clearance (the owner's spacing note) instead of a screen header,
   and carry the back path the removed back-to-search button used to.
@@ -401,7 +407,8 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   object, XP level, clan role), two cells per row inside the column and
   four when the card runs full width, then a second hairline and the
   actions block: the compare button (primary gold pill with the compare
-  glyph). Breadcrumbs `Home › Players › <name>` sit above with the clan
+  glyph) beside the `BookmarkToggle` star (T-M5-6, the pair wrapping under
+  the stat grid on narrow viewports). Breadcrumbs `Home › Players › <name>` sit above with the clan
   card's clearance. The manual refresh control (the ghost pill with the
   refresh glyph and the last-refresh text riding in the cached pill — the
   owner's placement call: freshness lives on the card whose data it
@@ -424,7 +431,10 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   URL param, and the compare screens stay on the global frame on purpose
   (two players face off against one yardstick).
   The left column holds the identity card and the two verdict cards: the
-  rushed analysis card and the upgrade-next list. The rushed analysis card
+  rushed analysis card and the upgrade-next list, with the owner's
+  `ProgressionDeltaBanner` (T-M5-6) between the rushed card and the
+  upgrade-next list — the 30-day delta over the bound village's recorded
+  snapshots, rendered only for the bound owner with two or more rows. The rushed analysis card
   (T-M2-2's card half) centers the `Gauge` dial (the overall deficit
   percentage as a gold arc on a semicircle, the number in its throat, a
   caption under it that names the active frame: "DEFICIT VS MAX" in
@@ -520,6 +530,8 @@ draw, which is why the ambience layer uses react-native-svg, the chart
 | `NavBar` | the thin fixed row every page renders: the shield brand lockup, `LookupSearch`, the page links (Home with its home glyph), the account control beside the theme toggle, plus the in-flow spacer that reserves its height; frosted glass since the rework (canvas veil + shared blur) |
 | `AccountControl` | the NavBar's account control beside the theme toggle (FR-20, SR-23): a "Sign in" link to `/auth` when signed out, the display name (truncated) linking to `/profile` plus a "Sign out" button when signed in, and nothing while the session loads or Supabase is not configured |
 | `VerifiedOwnerBadge` | compact shield pill on `/player/:tag` and bound village cards indicating verified 1:1 Clash of Clans account ownership (T-M5-5, FR-21) |
+| `BookmarkToggle` | the star toggle on `/player/:tag`, `/clan/:tag`, and `/compare` (T-M5-6, FR-22): the filled star glyph in a quiet ghost pill while unsaved, the accent-soft gold pill once saved, a checked accessibility state, and the cloud cap error surfacing as a quiet warning line under the pill |
+| `ProgressionDeltaBanner` | the owner's 30-day delta banner under the rushed analysis card on `/player/:tag` (T-M5-6, FR-22): the pure calculator's summary sentence ("30-Day Delta: Rushed deficit improved by 2.4 pts · Hero levels +14") over a muted range footer; renders only for the bound owner with two or more snapshots |
 | `BoundVillageShortcut` | signed-in shortcut card on `/` ("My Bound Village" with Audit My Village and Open My Clan actions) and quick-fill pill on `/`, `/players`, and `/compare` ("Use My Bound Village" / "Use My Bound Clan") |
 | `Footer` | the global site footer: brand lockup, explore navigation, external resources, Supercell Fan Content Policy disclaimer, and MIT license notice; pinned to the page bottom through the app shell — `#root` (index.html) is a min-height flex column and every screen's root grows inside it, so the footer lands on the viewport's bottom edge on short pages and rides below the content on long ones |
 | `GlassAmbience` | the canvas's two glow fields: one fixed, pointer-transparent SVG behind every screen, the radial gradients Views cannot draw |

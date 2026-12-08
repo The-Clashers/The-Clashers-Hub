@@ -17,6 +17,10 @@ import {
   createStatsRecorder,
   type StatsRecorderClient,
 } from './stats-recorder';
+import {
+  createProgressionRecorder,
+  type ProgressionRecorderClient,
+} from './progression-recorder';
 import { fetchUpstream, UpstreamBusyError, UpstreamUnreachableError, type UpstreamResponse } from './upstream';
 import { encodeTag, normalizeTag } from './tags';
 import * as contract from './contract';
@@ -265,6 +269,10 @@ export interface RouteDefinition {
   /** The stats recorder; when omitted the env-configured one is used,
    * and null (no Supabase) turns all recording into no-ops. */
   statsRecorder?: StatsRecorderClient | null;
+  /** The on-visit progression snapshot recorder for bound tags; when
+   * omitted the env-configured one is used, and null (no Supabase) turns
+   * snapshot recording into a no-op. Player routes only. */
+  progressionRecorder?: ProgressionRecorderClient | null;
   waitUntil?: WaitUntilFn;
   fetchUpstreamImpl?: (path: string) => Promise<UpstreamResponse>;
   now?: () => number;
@@ -284,6 +292,14 @@ function defaultStatsRecorder(): StatsRecorderClient | null {
     cachedStatsRecorder = createStatsRecorder();
   }
   return cachedStatsRecorder;
+}
+
+let cachedProgressionRecorder: ProgressionRecorderClient | null | undefined;
+function defaultProgressionRecorder(): ProgressionRecorderClient | null {
+  if (cachedProgressionRecorder === undefined) {
+    cachedProgressionRecorder = createProgressionRecorder();
+  }
+  return cachedProgressionRecorder;
 }
 
 /**
@@ -339,6 +355,12 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
   // unconfigured, in which case every recording below is a no-op.
   const statsRecorder =
     definition.statsRecorder === undefined ? defaultStatsRecorder() : definition.statsRecorder;
+  // The on-visit progression recorder (SR-25): the same null-when-
+  // unconfigured rule, and only the player route ever schedules it.
+  const progressionRecorder =
+    definition.progressionRecorder === undefined
+      ? defaultProgressionRecorder()
+      : definition.progressionRecorder;
 
   const cached = definition.cache.get(definition.cacheKey);
   if (cached) {
@@ -380,6 +402,14 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
     }
     if (statsRecorder) {
       scheduleBackground(recordProxyFetch(statsRecorder, definition.routeKind, projected), definition.waitUntil);
+    }
+    // The on-visit snapshot (FR-22 "on-visit for bound villages"): only fresh
+    // upstream player payloads can move a bound village's metrics, so only
+    // the store-success paths schedule it — never cache hits, never the
+    // other routes. The recorder itself skips unbound tags, unchanged
+    // metrics, and second writes on the same day.
+    if (progressionRecorder && definition.routeKind === 'player') {
+      scheduleBackground(progressionRecorder.recordSnapshot(projected), definition.waitUntil);
     }
     return { body: projected, fetchedAtMs };
   };

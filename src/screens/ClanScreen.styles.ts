@@ -457,6 +457,13 @@ export function createStyles(t: AppTheme) {
       gap: t.spacing[1],
       minWidth: 0,
     },
+    // The clan bookmark's own row under the identity line (T-M5-6):
+    // right-aligned so the star reads as the identity band's trailing
+    // action, never squeezing the name column.
+    identityBookmark: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+    },
     tagLine: {
       fontFamily: t.fontFamily.mono,
       fontSize: t.fontSize.sm,
