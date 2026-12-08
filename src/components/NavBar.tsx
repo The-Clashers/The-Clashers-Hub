@@ -4,6 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useLocation, useNavigate } from 'react-router';
 import { useTheme, breakpointFor, glassSurfaceFilter, glassEdge } from '../theme';
 import { ThemeToggle } from './ThemeToggle';
+import AccountControl from './AccountControl';
 import Glyph, { type GlyphName } from './Glyph';
 import LookupSearch from './LookupSearch';
 
@@ -93,6 +94,7 @@ export default function NavBar() {
                   styles={styles}
                 />
               ))}
+              <AccountControl dense={stacked} />
               <ThemeToggle dense={stacked} />
             </View>
           </View>
