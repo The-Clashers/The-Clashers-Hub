@@ -11,6 +11,7 @@ architecture sketch.
 | File | Deployed route | Handler |
 |---|---|---|
 | `search.ts` | `GET /api/search?name=…` | `handleSearch` |
+| `stats.ts` | `GET /api/stats` (live platform stats; `?maintenance=1` gated by `CRON_SECRET`) | `handleStats` |
 | `clan/[tag].ts` | `GET /api/clan/:tag` | `handleClan` |
 | `clan/[tag]/war.ts` | `GET /api/clan/:tag/war` (current war) | `handleWar` |
 | `clan/[tag]/warlog.ts` | `GET /api/clan/:tag/warlog` | `handleWarlog` |
