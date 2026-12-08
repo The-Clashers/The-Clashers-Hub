@@ -79,6 +79,34 @@ export function recentSearchTargetKey(kind: 'player' | 'clan', query: string): s
   return `${kind}:${query.trim().toUpperCase()}`;
 }
 
+/** One side of a parsed compare-pair target key. */
+export interface ParsedComparePairKey {
+  mode: 'players' | 'clans';
+  tagA: string;
+  tagB: string;
+}
+
+/**
+ * Splits a saved compare pair's target key (`players:#AAA|#BBB`) back into
+ * its mode and the two canonical tags, or null for anything that is not a
+ * pair key (bookmarks, recents, a malformed row). The /profile manager and
+ * the export inventory both read pairs through this, so the shape has one
+ * owner beside its builder.
+ */
+export function parseComparePairKey(targetKey: string): ParsedComparePairKey | null {
+  const separator = targetKey.indexOf(':');
+  if (separator < 0) return null;
+  const mode = targetKey.slice(0, separator);
+  if (mode !== 'players' && mode !== 'clans') return null;
+  const rest = targetKey.slice(separator + 1);
+  const sides = rest.split('|');
+  if (sides.length !== 2) return null;
+  const tagA = sides[0].trim();
+  const tagB = sides[1].trim();
+  if (tagA.length === 0 || tagB.length === 0) return null;
+  return { mode, tagA, tagB };
+}
+
 // ---------- the localStorage fallback ----------
 
 let customStorage: Storage | null = null;
@@ -159,6 +187,19 @@ export function readLocalWatchlist(storage: Storage | null = null): SavedEntity[
     return sortNewestFirst(parsed.filter(isSavedEntity).map((e) => e as SavedEntity));
   } catch {
     return [];
+  }
+}
+
+/** Empties the localStorage fallback (the local half of Clear Cloud
+ * History, T-M5-7): the cloud rows are deleted server-side, and the
+ * mirrored rows on this device vanish with them. */
+export function clearLocalWatchlist(storage: Storage | null = null): void {
+  const store = storage ?? getStorage();
+  if (!store) return;
+  try {
+    store.removeItem(WATCHLIST_STORAGE_KEY);
+  } catch {
+    // Storage disabled or sandboxed; the in-memory copy simply was not here.
   }
 }
 

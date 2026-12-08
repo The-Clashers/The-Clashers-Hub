@@ -105,9 +105,9 @@ FR-18 are the team's original additions beyond the lab's example set.
 | FR-19 | cache public game-API responses across Vercel Edge ISR (`s-maxage` + `stale-while-revalidate`) and a shared Supabase SWR cache (`api_cache`) with stripped payloads and stale-if-error fallback | F-20 | P1 | Draft |
 | FR-20 | provide user account creation and login (`/auth`) backed by Supabase Auth with mandatory Terms & Data Privacy consent (`/terms`) | F-21 | P1 | Done |
 | FR-21 | allow each signed-in user account to bind a Clash of Clans player account (1:1 per user account) by verifying ownership via the official `POST /players/{tag}/verifytoken` in-game API token handshake without persisting the token | F-22 | P1 | Done |
-| FR-22 | persist compact scalar progression snapshots on-visit for bound villages (max 1/day on change, 90-row ring buffer), cloud-synced watchlists/compare pairs, and audit preferences | F-23 | P1 | Building |
+| FR-22 | persist compact scalar progression snapshots on-visit for bound villages (max 1/day on change, 90-row ring buffer), cloud-synced watchlists/compare pairs, and audit preferences | F-23 | P1 | Done |
 | FR-23 | expose `GET /api/stats` and display live database-driven platform totals, trending entities, community showcase benchmarks, and Town Hall peer percentiles on Home and detail screens | F-24 | P1 | Done |
-| FR-24 | provide `/profile` (bound villages, progression trend, saved watchlist) and `/settings` (audit preferences, community-stats opt-in, JSON export, cloud history clear, and instant account deletion) screens | F-25 | P1 | Draft |
+| FR-24 | provide `/profile` (bound villages, progression trend, saved watchlist) and `/settings` (audit preferences, community-stats opt-in, JSON export, cloud history clear, and instant account deletion) screens | F-25 | P1 | Done |
 
 ## 5. Non-functional requirements
 

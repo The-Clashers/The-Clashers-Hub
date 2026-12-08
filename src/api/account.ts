@@ -185,6 +185,133 @@ export async function unbindCocAccount(
   }
 }
 
+// ---------- self-service data controls (T-M5-7, FR-24, AC-14) ----------
+
+/** The JSON document GET /api/account/export answers with: every row the
+ * signed-in user owns, in the five-table shape /terms discloses. */
+export interface AccountDataExport {
+  exportedAt: string;
+  account: { userId: string; email: string | null };
+  profile: unknown;
+  linkedCocAccount: unknown;
+  savedEntities: unknown[];
+  progressionSnapshots: unknown[];
+  entityStats: unknown;
+}
+
+export class AccountDataError extends Error {
+  readonly kind: AccountBindErrorKind;
+
+  constructor(kind: AccountBindErrorKind, message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+async function parseDataControlResponse(res: Response): Promise<AccountDataError> {
+  let body: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = await res.json();
+    if (isRecord(parsed)) body = parsed;
+  } catch {
+    // ignore invalid JSON
+  }
+  const detail = typeof body.detail === 'string' ? body.detail : '';
+  if (res.status === 401) {
+    return new AccountDataError('unauthorized', detail || 'Please sign in again to continue.');
+  }
+  if (res.status === 503) {
+    return new AccountDataError('busy', detail || 'The account service is busy. Try again shortly.');
+  }
+  return new AccountDataError('unreachable', detail || 'Could not reach the account service.');
+}
+
+async function fetchAccountDataEndpoint<T>(
+  accessToken: string,
+  path: string,
+  init: RequestInit,
+  fetchImpl: FetchLike,
+  unreachableCopy: string,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetchImpl(path, {
+      ...init,
+      headers: {
+        ...init.headers,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+  } catch {
+    throw new AccountDataError('unreachable', unreachableCopy);
+  }
+  if (!res.ok) {
+    throw await parseDataControlResponse(res);
+  }
+  return (await res.json()) as T;
+}
+
+/** AC-14's export half: reads every user-owned row as one JSON document. */
+export async function exportMyData(
+  accessToken: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<AccountDataExport> {
+  return fetchAccountDataEndpoint<AccountDataExport>(
+    accessToken,
+    '/api/account/export',
+    { method: 'GET' },
+    fetchImpl,
+    'Network error while exporting your data.',
+  );
+}
+
+/** Deletes the signed-in user's saved entities and the bound tag's
+ * progression snapshots (the personal tracking history). */
+export async function clearCloudHistory(
+  accessToken: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<void> {
+  await fetchAccountDataEndpoint<{ cleared: boolean }>(
+    accessToken,
+    '/api/account/clear-history',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) },
+    fetchImpl,
+    'Network error while clearing your history.',
+  );
+}
+
+/** AC-14's purge half: deletes the account itself; every owned row
+ * cascades away server-side. */
+export async function deleteAccount(
+  accessToken: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<void> {
+  await fetchAccountDataEndpoint<{ deleted: boolean }>(
+    accessToken,
+    '/api/account/me',
+    { method: 'DELETE' },
+    fetchImpl,
+    'Network error while deleting your account.',
+  );
+}
+
+/** Saves the JSON export document as a download in the browser. */
+export function downloadAccountExport(
+  exportDoc: AccountDataExport,
+  filename: string = 'the-clashers-hub-my-data.json',
+): void {
+  const blob = new Blob([JSON.stringify(exportDoc, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
 /**
  * Checks whether a player tag has a verified 1:1 owner in public.entity_stats.
  * Degrades cleanly to false when Supabase is not configured or offline.

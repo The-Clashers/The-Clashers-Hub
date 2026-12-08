@@ -17,6 +17,9 @@ architecture sketch.
 | `clan/[tag]/warlog.ts` | `GET /api/clan/:tag/warlog` | `handleWarlog` |
 | `player/[tag].ts` | `GET /api/player/:tag` | `handlePlayer` |
 | `account/bind-coc.ts` | `POST` & `DELETE /api/account/bind-coc` (authenticated 1:1 CoC account binding) | `createBindCocHandler` |
+| `account/export.ts` | `GET /api/account/export` (self-service JSON export of every user-owned row) | `createAccountExportHandler` |
+| `account/clear-history.ts` | `POST /api/account/clear-history` (deletes saved entities and the bound tag's snapshots) | `createAccountHistoryHandler` |
+| `account/me.ts` | `DELETE /api/account/me` (deletes the auth user; all owned rows cascade) | `createAccountMeHandler` |
 
 Every file here is a **two-line thin adapter**: it wires the platform's
 Node-style invocation into the shared web-standard handler from

@@ -24,6 +24,7 @@ import {
   upstreamUnreachable,
 } from './contract';
 import { supabaseConfig, type SupabaseConfig } from './env';
+import { bearerToken, postgrestRequest, verifySupabaseJwt } from './supabase-admin';
 import { encodeTag, normalizeTag } from './tags';
 import {
   fetchUpstream,
@@ -51,7 +52,6 @@ export interface BoundCocAccount {
   verifiedAt: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 3_500;
 const INVALID_TOKEN_DETAIL =
   'Invalid or expired Clash of Clans API token. Open Clash of Clans -> Settings -> More Settings -> API Token -> Show and copy a fresh token.';
 const ALREADY_BOUND_DETAIL = 'This Clash of Clans tag is already bound to another account';
@@ -68,66 +68,6 @@ function unauthorized(detail: string): Response {
   return jsonResponse(401, { error: 'unauthorized', detail });
 }
 
-function bearerToken(request: Request): string | null {
-  const header = request.headers.get('authorization');
-  if (!header) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  const token = match?.[1]?.trim();
-  return token ? token : null;
-}
-
-async function verifySupabaseJwt(
-  cfg: SupabaseConfig,
-  accessToken: string,
-  doFetch: FetchLike,
-): Promise<{ userId: string } | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
-  try {
-    const res = await doFetch(`${cfg.url}/auth/v1/user`, {
-      method: 'GET',
-      headers: {
-        apikey: cfg.serviceRoleKey,
-        Authorization: `Bearer ${accessToken}`,
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    if (isRecord(data) && typeof data.id === 'string' && data.id.length > 0) {
-      return { userId: data.id };
-    }
-    return null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function postgrestRequest(
-  cfg: SupabaseConfig,
-  path: string,
-  init: RequestInit,
-  doFetch: FetchLike,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
-  try {
-    return await doFetch(`${cfg.url}/rest/v1/${path}`, {
-      ...init,
-      headers: {
-        apikey: cfg.serviceRoleKey,
-        Authorization: `Bearer ${cfg.serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        ...(init.headers as Record<string, string> | undefined),
-      },
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 export function createBindCocHandler(deps: BindCocDeps = {}) {
   return async function handleBindCoc(request: Request): Promise<Response> {
@@ -159,6 +99,33 @@ export function createBindCocHandler(deps: BindCocDeps = {}) {
 
     if (request.method === 'DELETE') {
       try {
+        // The bound tag is needed after the row is gone, to reset the
+        // public verified-owner mark entity_stats carries (T-M5-7 keeps the
+        // badge honest after an unbind: the read is service-role because the
+        // row is about to be deleted).
+        const current = await postgrestRequest(
+          cfg,
+          `linked_coc_accounts?select=player_tag&user_id=eq.${encodeURIComponent(authUser.userId)}`,
+          { method: 'GET' },
+          doFetch,
+        );
+        let boundTag: string | null = null;
+        if (current.ok) {
+          try {
+            const rows: unknown = JSON.parse(await current.text());
+            if (
+              Array.isArray(rows) &&
+              rows.length > 0 &&
+              isRecord(rows[0]) &&
+              typeof rows[0].player_tag === 'string'
+            ) {
+              boundTag = rows[0].player_tag;
+            }
+          } catch {
+            boundTag = null;
+          }
+        }
+
         const res = await postgrestRequest(
           cfg,
           `linked_coc_accounts?user_id=eq.${encodeURIComponent(authUser.userId)}`,
@@ -166,6 +133,20 @@ export function createBindCocHandler(deps: BindCocDeps = {}) {
           doFetch,
         );
         if (!res.ok) return internalError();
+
+        if (boundTag) {
+          await postgrestRequest(
+            cfg,
+            `entity_stats?entity_key=eq.${encodeURIComponent(`player:${boundTag}`)}`,
+            {
+              method: 'PATCH',
+              headers: { Prefer: 'return=minimal' },
+              body: JSON.stringify({ is_verified_bound: false }),
+            },
+            doFetch,
+          ).catch(() => undefined);
+        }
+
         return jsonResponse(200, { unbound: true });
       } catch {
         return internalError();

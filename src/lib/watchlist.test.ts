@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   bookmarkTargetKey,
   capSavedEntities,
+  clearLocalWatchlist,
   comparePairTargetKey,
   createWatchlistSync,
   MAX_BOOKMARKS,
   MAX_COMPARE_PAIRS,
   MAX_RECENT_SEARCHES,
   mergeWatchlists,
+  parseComparePairKey,
   readLocalWatchlist,
   recentSearchTargetKey,
   setWatchlistStorage,
@@ -72,6 +74,60 @@ describe('target key builders', () => {
   it('builds recent search keys matching the strip id convention', () => {
     expect(recentSearchTargetKey('player', '#9QQ0R0V')).toBe('player:#9QQ0R0V');
     expect(recentSearchTargetKey('clan', '#2PP')).toBe('clan:#2PP');
+  });
+});
+
+describe('parseComparePairKey', () => {
+  it('round-trips the pair key builder', () => {
+    expect(parseComparePairKey(comparePairTargetKey('players', '#9QQ0R0V', '#2PP'))).toEqual({
+      mode: 'players',
+      tagA: '#9QQ0R0V',
+      tagB: '#2PP',
+    });
+    expect(parseComparePairKey(comparePairTargetKey('clans', '#2PP', '#9QQ0R0V'))).toEqual({
+      mode: 'clans',
+      tagA: '#2PP',
+      tagB: '#9QQ0R0V',
+    });
+  });
+
+  it('rejects non-pair keys and malformed shapes', () => {
+    expect(parseComparePairKey('#2PP')).toBeNull();
+    expect(parseComparePairKey('player:#9QQ0R0V')).toBeNull();
+    expect(parseComparePairKey('players:#AAA')).toBeNull();
+    expect(parseComparePairKey('players:#AAA|#BBB|#CCC')).toBeNull();
+    expect(parseComparePairKey('players:#AAA|')).toBeNull();
+    expect(parseComparePairKey('players:|#AAA')).toBeNull();
+    expect(parseComparePairKey('matches:#AAA|#BBB')).toBeNull();
+  });
+});
+
+describe('clearLocalWatchlist', () => {
+  beforeEach(() => {
+    setWatchlistStorage(new MemoryStorage());
+  });
+
+  it('empties the localStorage fallback and reads back empty', () => {
+    const store = new MemoryStorage();
+    setWatchlistStorage(store);
+    const sync = createWatchlistSync({ storage: store });
+    void sync.save({ kind: 'player_bookmark', targetKey: '#2PP' });
+    expect(readLocalWatchlist()).toHaveLength(1);
+    clearLocalWatchlist();
+    expect(readLocalWatchlist()).toEqual([]);
+  });
+
+  it('keeps other keys in storage untouched', () => {
+    const store = new MemoryStorage();
+    store.setItem('tch.theme', 'dark');
+    store.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify([entity('player_bookmark', '#2PP', 1)]));
+    clearLocalWatchlist(store);
+    expect(store.getItem(WATCHLIST_STORAGE_KEY)).toBeNull();
+    expect(store.getItem('tch.theme')).toBe('dark');
+  });
+
+  it('tolerates a missing storage without throwing', () => {
+    expect(() => clearLocalWatchlist(null)).not.toThrow();
   });
 });
 

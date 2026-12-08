@@ -7,6 +7,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import apiSearch from '../api/search';
 import apiStats from '../api/stats';
 import apiBindCoc from '../api/account/bind-coc';
+import apiAccountExport from '../api/account/export';
+import apiAccountHistory from '../api/account/clear-history';
+import apiAccountMe from '../api/account/me';
 import apiClan from '../api/clan/[tag]';
 import apiPlayer from '../api/player/[tag]';
 import apiWar from '../api/clan/[tag]/war';
@@ -27,6 +30,9 @@ const routes: Array<{ match: RegExp; handler: Adapter }> = [
   { match: /^\/api\/search$/, handler: apiSearch },
   { match: /^\/api\/stats$/, handler: apiStats },
   { match: /^\/api\/account\/bind-coc$/, handler: apiBindCoc },
+  { match: /^\/api\/account\/export$/, handler: apiAccountExport },
+  { match: /^\/api\/account\/clear-history$/, handler: apiAccountHistory },
+  { match: /^\/api\/account\/me$/, handler: apiAccountMe },
   { match: /^\/api\/player\/[^/]+$/, handler: apiPlayer },
   { match: /^\/api\/clan\/[^/]+\/warlog$/, handler: apiWarlog },
   { match: /^\/api\/clan\/[^/]+\/war$/, handler: apiWar },
@@ -93,7 +99,7 @@ const server = createServer((incoming, outgoing) => {
 server.listen(PORT, () => {
   console.log(`api dev server on http://localhost:${PORT}`);
   console.log(
-    'routes: /api/search, /api/stats, /api/account/bind-coc, /api/clan/:tag, /api/player/:tag, /api/clan/:tag/war, /api/clan/:tag/warlog',
+    'routes: /api/search, /api/stats, /api/account/bind-coc, /api/account/export, /api/account/clear-history, /api/account/me, /api/clan/:tag, /api/player/:tag, /api/clan/:tag/war, /api/clan/:tag/warlog',
   );
   if (!process.env.COC_API_TOKEN) {
     console.log('COC_API_TOKEN is not set: upstream calls will answer 500 internal_error.');
