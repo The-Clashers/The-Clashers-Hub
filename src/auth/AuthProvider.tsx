@@ -17,6 +17,7 @@ import {
   readPendingSignup,
 } from '../lib/auth';
 import { CURRENT_TERMS_VERSION } from '../lib/terms';
+import { asLinkedCocAccount, type LinkedCocAccount } from '../api/account';
 
 // Browser Supabase Auth session context (SR-23, FR-20). The provider owns the
 // one auth client, the session state, and the sign-up / sign-in / sign-out
@@ -59,6 +60,8 @@ export interface AuthContextValue {
   session: Session | null;
   user: AuthUser | null;
   displayName: string | null;
+  linkedAccount: LinkedCocAccount | null;
+  refreshLinkedAccount: () => Promise<void>;
   signUp: (input: { email: string; password: string; displayName: string }) => Promise<SignUpResult>;
   signIn: (input: { email: string; password: string }) => Promise<SignInResult>;
   signOut: () => Promise<void>;
@@ -97,10 +100,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [status, setStatus] = useState<AuthStatus>(client ? 'loading' : 'unavailable');
   const [session, setSession] = useState<Session | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [linkedAccount, setLinkedAccount] = useState<LinkedCocAccount | null>(null);
   // ensureProfile may fire from onAuthStateChange before the initial
   // getSession resolves; a ref keeps the latest client without re-subscribing.
   const clientRef = useRef(client);
   clientRef.current = client;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+
+  const loadLinkedAccount = useCallback(async (active: Session | null) => {
+    const supabase = clientRef.current;
+    if (!supabase || !active?.user) {
+      setLinkedAccount(null);
+      return;
+    }
+    const { data, error } = await supabase
+      .from('linked_coc_accounts')
+      .select('player_tag, player_name, town_hall_level, clan_tag, clan_name, verified_at')
+      .eq('user_id', active.user.id)
+      .maybeSingle();
+    if (!error) {
+      setLinkedAccount(asLinkedCocAccount(data));
+    }
+  }, []);
+
+  const refreshLinkedAccount = useCallback(async () => {
+    await loadLinkedAccount(sessionRef.current);
+  }, [loadLinkedAccount]);
 
   const ensureProfile = useCallback(async (active: Session) => {
     const supabase = clientRef.current;
@@ -149,6 +175,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setStatus(data.session ? 'authenticated' : 'unauthenticated');
       if (data.session) {
         void ensureProfile(data.session);
+        void loadLinkedAccount(data.session);
       }
     });
 
@@ -158,9 +185,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (next) {
         setStatus('authenticated');
         void ensureProfile(next);
+        void loadLinkedAccount(next);
       } else {
         setStatus('unauthenticated');
         setDisplayName(null);
+        setLinkedAccount(null);
       }
     });
     unsubscribe = () => sub.subscription.unsubscribe();
@@ -169,7 +198,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       mounted = false;
       if (unsubscribe) unsubscribe();
     };
-  }, [client, ensureProfile]);
+  }, [client, ensureProfile, loadLinkedAccount]);
 
   const signUp = useCallback<AuthContextValue['signUp']>(
     async ({ email, password, displayName: name }) => {
@@ -247,11 +276,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       session,
       user: toAuthUser(session?.user ?? null),
       displayName,
+      linkedAccount,
+      refreshLinkedAccount,
       signUp,
       signIn,
       signOut,
     }),
-    [status, session, displayName, signUp, signIn, signOut],
+    [status, session, displayName, linkedAccount, refreshLinkedAccount, signUp, signIn, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

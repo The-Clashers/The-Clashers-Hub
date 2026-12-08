@@ -12,6 +12,7 @@ import { useTheme, createBaseStyles, breakpointFor } from '../theme';
 import Glyph from '../components/Glyph';
 import PillButton from '../components/PillButton';
 import ClanSearchPopup from '../components/ClanSearchPopup';
+import BoundVillageShortcut from '../components/BoundVillageShortcut';
 import type { SearchClanItem } from '../api/search';
 import {
   normalizeTagInput,
@@ -265,6 +266,15 @@ export default function CompareScreen() {
                     accessibilityLabel={isPlayer ? 'First player tag' : 'First clan name or tag'}
                   />
                 </View>
+                <BoundVillageShortcut
+                  variant="pill"
+                  targetKind={isPlayer ? 'player' : 'clan'}
+                  label={isPlayer ? 'Use My Bound Village' : 'Use My Bound Clan'}
+                  onSelectTag={(tag) => {
+                    setFirstInput(tag);
+                    if (firstHint) setFirstHint(null);
+                  }}
+                />
                 {firstHint ? (
                   <Text style={styles.inputHint} accessibilityRole="alert">
                     {firstHint}

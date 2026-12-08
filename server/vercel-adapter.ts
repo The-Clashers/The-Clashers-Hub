@@ -25,15 +25,27 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 type WebHandler = (request: Request) => Promise<Response>;
 
-function toWebRequest(req: IncomingMessage): Request {
+async function readBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
+  }
+  return Buffer.concat(chunks);
+}
+
+async function toWebRequest(req: IncomingMessage): Promise<Request> {
   // req.url is the path plus query only; the platform terminates TLS and
   // forwards the public host in the host header, so an absolute https URL
   // can always be rebuilt. A missing host falls back to localhost; the
   // handlers only ever read the path, the query, and the method.
   const host = req.headers.host ?? 'localhost';
+  const method = req.method ?? 'GET';
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  const body = hasBody ? await readBody(req) : undefined;
   return new Request(`https://${host}${req.url ?? '/'}`, {
-    method: req.method ?? 'GET',
+    method,
     headers: req.headers as Record<string, string>,
+    body: body && body.length > 0 ? new Uint8Array(body) : undefined,
   });
 }
 
@@ -64,7 +76,8 @@ export function nodeHandler(handler: WebHandler) {
       return handler(req);
     }
     // Node-style call: (IncomingMessage, ServerResponse).
-    const response = await handler(toWebRequest(req as IncomingMessage));
+    const request = await toWebRequest(req as IncomingMessage);
+    const response = await handler(request);
     await sendToRes(res as ServerResponse, response);
   };
 }

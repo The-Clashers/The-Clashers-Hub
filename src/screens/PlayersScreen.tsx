@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { useTheme, createBaseStyles } from '../theme';
 import TagInput from '../components/TagInput';
 import RecentSearchesStrip from '../components/RecentSearchesStrip';
+import BoundVillageShortcut from '../components/BoundVillageShortcut';
 import UnitIcon from '../components/UnitIcon';
 import LevelRail from '../components/LevelRail';
 import { getTownHallCapSummary } from '../lib/reference-stats';
@@ -54,6 +55,7 @@ export default function PlayersScreen() {
           {/* Lookup Panel */}
           <View style={[base.panelRaised, styles.lookupPanel]}>
             <TagInput label="Player tag" />
+            <BoundVillageShortcut variant="pill" label="Use My Bound Village" />
             <RecentSearchesStrip
               kind="player"
               title="Recent Player Lookups"

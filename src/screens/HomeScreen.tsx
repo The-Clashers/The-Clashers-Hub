@@ -9,6 +9,7 @@ import CategoryBars, { type CategoryBarRow } from '../components/CategoryBars';
 import RatioFlag from '../components/RatioFlag';
 import PlatformPulse from '../components/PlatformPulse';
 import TrendingStrip from '../components/TrendingStrip';
+import BoundVillageShortcut from '../components/BoundVillageShortcut';
 import { usePlatformStats } from '../lib/use-platform-stats';
 import { communityAvgRushedPct } from '../lib/th-peer-benchmark';
 import type { DonationVerdict } from '../lib/donation-balance';
@@ -118,8 +119,11 @@ export default function HomeScreen() {
           {/* Hero search box */}
           <View style={[base.panelRaised, styles.heroPanel]}>
             <LookupSearch variant="hero" actionLabel="Search" />
+            <BoundVillageShortcut variant="pill" label="Use My Bound Village" />
             <RecentSearchesStrip onSelect={handleRecentSelect} />
           </View>
+
+          <BoundVillageShortcut variant="card" />
 
           {/* Platform Pulse: the live counters strip (T-M5-3) */}
           <View style={styles.pulseWrap}>
