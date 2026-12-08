@@ -10,7 +10,7 @@ export interface UpstreamConfig {
 }
 
 export function upstreamConfig(): UpstreamConfig {
-  const token = process.env.COC_API_TOKEN;
+  const token = (process.env.COC_API_TOKEN ?? '').trim();
   if (!token) {
     throw new Error('COC_API_TOKEN is not set (server-side environment only)');
   }

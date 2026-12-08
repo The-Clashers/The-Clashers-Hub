@@ -334,12 +334,24 @@ async function fetchAndClassify(
   const doUpstream = definition.fetchUpstreamImpl ?? fetchUpstream;
   try {
     const response = await doUpstream(definition.upstreamPath);
-    return definition.classify(response.status, response.body);
+    const outcome = definition.classify(response.status, response.body);
+    if (outcome.kind === 'unreachable') {
+      console.warn('[upstream] unreachable status', {
+        route: definition.routeKind,
+        status: response.status,
+        reason: upstreamReason(response.body),
+      });
+    }
+    return outcome;
   } catch (error) {
     if (error instanceof UpstreamBusyError) {
       return { kind: 'busy', retryAfterSeconds: error.retryAfterSeconds };
     }
     if (error instanceof UpstreamUnreachableError) {
+      console.warn('[upstream] network/timeout error', {
+        route: definition.routeKind,
+        cause: error.cause instanceof Error ? error.cause.message : String(error.cause ?? ''),
+      });
       return { kind: 'unreachable' };
     }
     throw error;

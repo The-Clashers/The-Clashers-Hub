@@ -38,7 +38,7 @@ export interface UpstreamOptions {
   maxAttempts?: number;
 }
 
-const DEFAULT_TIMEOUT_MS = 4_000;
+const DEFAULT_TIMEOUT_MS = 8_000;
 // Quick fixed backoffs between 429 retries: the tier retries opportunistically
 // and keeps well inside the function time budget. A Retry-After header is
 // surfaced to the client (retryAfter on the 503), never waited out here.
