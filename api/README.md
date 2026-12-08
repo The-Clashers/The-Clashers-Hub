@@ -16,6 +16,7 @@ architecture sketch.
 | `clan/[tag]/war.ts` | `GET /api/clan/:tag/war` (current war) | `handleWar` |
 | `clan/[tag]/warlog.ts` | `GET /api/clan/:tag/warlog` | `handleWarlog` |
 | `player/[tag].ts` | `GET /api/player/:tag` | `handlePlayer` |
+| `account/bind-coc.ts` | `POST` & `DELETE /api/account/bind-coc` (authenticated 1:1 CoC account binding) | `createBindCocHandler` |
 
 Every file here is a **two-line thin adapter**: it wires the platform's
 Node-style invocation into the shared web-standard handler from
