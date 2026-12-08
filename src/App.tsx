@@ -26,6 +26,7 @@ const PlayerCompareScreen = lazy(() => import('./screens/PlayerCompareScreen'));
 const ClanCompareScreen = lazy(() => import('./screens/ClanCompareScreen'));
 const TokenScreen = lazy(() => import('./screens/TokenScreen'));
 const AuthScreen = lazy(() => import('./screens/AuthScreen'));
+const TermsScreen = lazy(() => import('./screens/TermsScreen'));
 const NotFoundScreen = lazy(() => import('./screens/NotFoundScreen'));
 
 // The URL map is a product feature (shareable links), documented in the
@@ -47,6 +48,13 @@ const NotFoundScreen = lazy(() => import('./screens/NotFoundScreen'));
 // is gone, the real
 // /clan/:tag screen renders everything it used to render (the owner's
 // duplicate-surface note).
+//
+// /auth (T-M5-4) and /terms (T-M5-8) complete the account surface: the
+// auth screen's sign-up consent checkbox links to the terms disclosure,
+// the footer's account column links /profile and /settings beside it
+// (those two screens land with T-M5-7; the routes stay designed
+// destinations, so NotFound holds their seat until then, the same call
+// the NavBar's account control made).
 //
 // The ambience layer renders before everything else so the glow fields sit
 // behind every surface in stacking order; it is fixed and pointer-transparent,
@@ -93,6 +101,7 @@ export default function App() {
           <Route path="/compare/clans" element={<ClanCompareScreen />} />
           <Route path="/tokens" element={<TokenScreen />} />
           <Route path="/auth" element={<AuthScreen />} />
+          <Route path="/terms" element={<TermsScreen />} />
           <Route path="*" element={<NotFoundScreen />} />
         </Routes>
       </Suspense>
