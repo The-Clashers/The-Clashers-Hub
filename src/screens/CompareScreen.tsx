@@ -11,6 +11,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useTheme, createBaseStyles, breakpointFor } from '../theme';
 import Glyph from '../components/Glyph';
 import PillButton from '../components/PillButton';
+import BookmarkToggle from '../components/BookmarkToggle';
 import ClanSearchPopup from '../components/ClanSearchPopup';
 import BoundVillageShortcut from '../components/BoundVillageShortcut';
 import type { SearchClanItem } from '../api/search';
@@ -18,6 +19,8 @@ import {
   normalizeTagInput,
   TAG_REJECT_COPY,
 } from '../lib/tag';
+import { useWatchlist } from '../lib/use-watchlist';
+import { comparePairTargetKey } from '../lib/watchlist';
 import { SEARCH_NAME_MIN_CHARS, SEARCH_NAME_MIN_COPY } from '../api/search';
 import { usePageMeta } from '../lib/page-meta';
 
@@ -42,6 +45,7 @@ export default function CompareScreen() {
   const initialB = searchParams.get('b') ?? '';
 
   const [mode, setMode] = useState<CompareMode>(initialMode);
+  const isPlayer = mode === 'players';
   const [firstInput, setFirstInput] = useState(initialA);
   const [secondInput, setSecondInput] = useState(initialB);
   const [firstHint, setFirstHint] = useState<string | null>(null);
@@ -56,7 +60,51 @@ export default function CompareScreen() {
   // chrome and the helper copy teaches the name flow.
   const [pickerSide, setPickerSide] = useState<'first' | 'second' | null>(null);
 
-  const isPlayer = mode === 'players';
+  // The saved compare pair (T-M5-6, FR-22): the star control saves the
+  // current matchup to the watchlist (localStorage when signed out,
+  // user_saved_entities when signed in) once both sides hold tags. A
+  // name still needs the picker before a pair exists, so a name side
+  // reads as not-yet-savable and the press teaches that.
+  const watchlist = useWatchlist();
+  const [pairError, setPairError] = useState<string | null>(null);
+  const [pairHint, setPairHint] = useState<string | null>(null);
+  const pairTags = useMemo(() => {
+    const readSide = (raw: string): string | null => {
+      const trimmed = raw.trim();
+      if (trimmed.length === 0) return null;
+      const normalized = normalizeTagInput(trimmed);
+      return normalized.ok ? normalized.tag : null;
+    };
+    const tagA = readSide(firstInput);
+    const tagB = readSide(secondInput);
+    return tagA !== null && tagB !== null ? { tagA, tagB } : null;
+  }, [firstInput, secondInput]);
+  const pairKey = pairTags ? comparePairTargetKey(mode, pairTags.tagA, pairTags.tagB) : null;
+  const pairSaved = pairKey !== null && watchlist.ready && watchlist.isSaved('compare_pair', pairKey);
+  const handleSavePair = () => {
+    setPairError(null);
+    setPairHint(null);
+    if (!pairTags || pairKey === null) {
+      setPairHint(
+        isPlayer
+          ? 'Enter both player tags to save this matchup.'
+          : 'Enter both clan tags to save this matchup. Names resolve through Compare first.',
+      );
+      return;
+    }
+    void watchlist
+      .toggleComparePair({
+        mode,
+        tagA: pairTags.tagA,
+        tagB: pairTags.tagB,
+        label: `${pairTags.tagA} vs ${pairTags.tagB}`,
+      })
+      .then((outcome) => {
+        if (outcome.saved && outcome.cloudError) {
+          setPairError(outcome.cloudError);
+        }
+      });
+  };
 
   // The middle button seats between the boxes from tablet up; below that
   // the boxes stack and the button takes its own centered row, the same
@@ -181,6 +229,8 @@ export default function CompareScreen() {
     setMode(newMode);
     setFirstHint(null);
     setSecondHint(null);
+    setPairError(null);
+    setPairHint(null);
     // The picker belongs to clan mode alone; switching modes closes it.
     setPickerSide(null);
   };
@@ -345,6 +395,24 @@ export default function CompareScreen() {
                 )}
               </View>
             </View>
+
+            {/* The saved-pair control (T-M5-6): under the inputs, the star
+                saves the matchup once both sides are tags; the hint line
+                beside it names the not-yet-savable state and teaches the
+                name flow. */}
+            <View style={styles.saveRow}>
+              <BookmarkToggle
+                saved={pairSaved}
+                onPress={handleSavePair}
+                error={pairError}
+                label="Save this matchup"
+                accessibilityLabel="Save this compare pair to the watchlist"
+              />
+              <Text style={styles.saveHint}>
+                {pairHint ??
+                  'Saved matchups sync to your watchlist and re-run from /profile.'}
+              </Text>
+            </View>
           </View>
 
           {/* The clan picker: names resolve to one exact clan before any
@@ -419,6 +487,22 @@ function createStyles(t: ReturnType<typeof useTheme>['theme']) {
     comparePanel: {
       gap: t.spacing[4],
       padding: t.spacing[4],
+    },
+    // The saved-pair row: the star toggle with its teaching hint beside it,
+    // wrapping under it on narrow viewports.
+    saveRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: t.spacing[3],
+      rowGap: t.spacing[1],
+    },
+    saveHint: {
+      flex: 1,
+      minWidth: 180,
+      fontFamily: t.fontFamily.sans,
+      fontSize: t.fontSize.xs,
+      color: c.textMuted,
     },
     inputsRow: {
       flexDirection: 'row',
