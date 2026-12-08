@@ -27,6 +27,8 @@ const ClanCompareScreen = lazy(() => import('./screens/ClanCompareScreen'));
 const TokenScreen = lazy(() => import('./screens/TokenScreen'));
 const AuthScreen = lazy(() => import('./screens/AuthScreen'));
 const TermsScreen = lazy(() => import('./screens/TermsScreen'));
+const ProfileScreen = lazy(() => import('./screens/ProfileScreen'));
+const SettingsScreen = lazy(() => import('./screens/SettingsScreen'));
 const NotFoundScreen = lazy(() => import('./screens/NotFoundScreen'));
 
 // The URL map is a product feature (shareable links), documented in the
@@ -49,12 +51,14 @@ const NotFoundScreen = lazy(() => import('./screens/NotFoundScreen'));
 // /clan/:tag screen renders everything it used to render (the owner's
 // duplicate-surface note).
 //
-// /auth (T-M5-4) and /terms (T-M5-8) complete the account surface: the
-// auth screen's sign-up consent checkbox links to the terms disclosure,
-// the footer's account column links /profile and /settings beside it
-// (those two screens land with T-M5-7; the routes stay designed
-// destinations, so NotFound holds their seat until then, the same call
-// the NavBar's account control made).
+// /auth (T-M5-4), /terms (T-M5-8), /profile, and /settings (T-M5-7)
+// complete the account surface: the auth screen's sign-up consent checkbox
+// links to the terms disclosure, /profile carries the binding manager,
+// snapshot history, and the watchlist tabs, /settings carries the
+// preferences, the privacy toggle, and the self-service data rights
+// controls (the /terms backlink lands there), and the footer's account
+// column links all four routes from every page. NotFound no longer holds
+// the /profile and /settings seats: their screens shipped with T-M5-7.
 //
 // The ambience layer renders before everything else so the glow fields sit
 // behind every surface in stacking order; it is fixed and pointer-transparent,
@@ -102,6 +106,8 @@ export default function App() {
           <Route path="/tokens" element={<TokenScreen />} />
           <Route path="/auth" element={<AuthScreen />} />
           <Route path="/terms" element={<TermsScreen />} />
+          <Route path="/profile" element={<ProfileScreen />} />
+          <Route path="/settings" element={<SettingsScreen />} />
           <Route path="*" element={<NotFoundScreen />} />
         </Routes>
       </Suspense>

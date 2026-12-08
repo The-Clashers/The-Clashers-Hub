@@ -32,6 +32,7 @@ function makeSupabaseFetch(options: {
   authOk?: boolean;
   upsertStatus?: number;
   upsertBody?: string;
+  bindingGetRows?: unknown[];
 } = {}): { fetchImpl: FetchLike; calls: CallLog[] } {
   const calls: CallLog[] = [];
   const fetchImpl: FetchLike = async (url, init) => {
@@ -49,6 +50,9 @@ function makeSupabaseFetch(options: {
     }
 
     if (url.includes('/rest/v1/linked_coc_accounts')) {
+      if ((init.method ?? 'GET') === 'GET') {
+        return new Response(JSON.stringify(options.bindingGetRows ?? []), { status: 200 });
+      }
       const status = options.upsertStatus ?? 201;
       return new Response(options.upsertBody ?? '', { status });
     }
@@ -243,8 +247,35 @@ describe('createBindCocHandler', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ unbound: true });
 
-    const delCall = calls.find((c) => c.url.includes('linked_coc_accounts'));
-    expect(delCall?.method).toBe('DELETE');
+    const delCall = calls.find(
+      (c) => c.url.includes('linked_coc_accounts') && c.method === 'DELETE',
+    );
     expect(delCall?.url).toContain('user_id=eq.user-uuid-123');
+  });
+
+  it('resets the verified-owner mark when the unbound tag is known', async () => {
+    const { fetchImpl, calls } = makeSupabaseFetch({
+      bindingGetRows: [{ player_tag: '#2PP' }],
+    });
+    const handler = createBindCocHandler({ supabase: SUPABASE, fetchImpl });
+
+    const res = await handler(
+      new Request('http://localhost/api/account/bind-coc', {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer valid-jwt' },
+      }),
+    );
+    expect(res.status).toBe(200);
+
+    const getCall = calls.find(
+      (c) => c.url.includes('linked_coc_accounts') && c.method === 'GET',
+    );
+    expect(getCall?.url).toContain('select=player_tag');
+
+    const patchCall = calls.find(
+      (c) => c.url.includes('/rest/v1/entity_stats') && c.method === 'PATCH',
+    );
+    expect(patchCall?.url).toContain('entity_key=eq.player%3A%232PP');
+    expect(patchCall?.body).toBe('{"is_verified_bound":false}');
   });
 });

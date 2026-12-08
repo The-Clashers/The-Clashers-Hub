@@ -63,6 +63,9 @@ import { warFrequencyLabel } from '../lib/war-frequency';
 import { canonicalTagFromRoute, playerRouteFor } from '../lib/tag';
 import { recordRecentSearch } from '../lib/recent-searches';
 import { useWatchlist } from '../lib/use-watchlist';
+import { useAuth } from '../auth';
+import { useAccountProfile } from '../api/preferences';
+import { ratioPairForTarget, type RatioPair } from '../lib/account-preferences';
 import { bookmarkTargetKey } from '../lib/watchlist';
 import { usePlatformStats } from '../lib/use-platform-stats';
 import { usePageMeta } from '../lib/page-meta';
@@ -167,6 +170,18 @@ export default function ClanScreen() {
 
   const tag = canonicalTagFromRoute(params.tag ?? '');
   const activeTab = tabFromValue(searchParams.get('tab'));
+
+  // The persisted donation target (T-M5-7, FR-22's audit-preferences half;
+  // 10 section 5 row 3): a signed-in visitor's profiles.preferences
+  // donationRatio seeds the Needs Attention tab's target instead of
+  // resetting to 1:1 on every visit. Signed out, unconfigured, or the row
+  // still loading: the tab keeps the 1:1 default (the same fallback the
+  // doc's offline line names).
+  const { session } = useAuth();
+  const profileQuery = useAccountProfile(session?.user?.id ?? null);
+  const donationTargetPref =
+    profileQuery.data?.preferences.donationRatio ?? DEFAULT_DONATION_TARGET;
+  const donationTargetPair = ratioPairForTarget(donationTargetPref);
 
   const query = useQuery({
     queryKey: ['clan', tag] as const,
@@ -404,6 +419,8 @@ export default function ClanScreen() {
                       attacksLeft={attacksLeft}
                       warNote={warNote}
                       onOpenRoster={() => selectTab('roster')}
+                      initialTarget={donationTargetPref}
+                      initialTargetPair={donationTargetPair}
                     />
                   ) : activeTab === 'war' ? (
                     <WarSection
@@ -975,6 +992,14 @@ interface AttentionSectionProps {
   warNote: string | null;
   /** Switches back to the Roster tab when no donation data exists yet. */
   onOpenRoster: () => void;
+  /** The persisted donation target from profiles.preferences (T-M5-7);
+   * the 1:1 default when the visitor is signed out or the row has not
+   * loaded. The tab's target seeds from it while untouched. */
+  initialTarget: DonationTarget;
+  /** The exact box pair for the initial target ("3 : 2" for 1.5), or null
+   * when the stored float is not a box-representable pair; the boxes then
+   * keep their 1:1 drafts while the engine runs the stored target. */
+  initialTargetPair: RatioPair | null;
 }
 
 function AttentionSection({
@@ -982,6 +1007,8 @@ function AttentionSection({
   attacksLeft,
   warNote,
   onOpenRoster,
+  initialTarget,
+  initialTargetPair,
 }: AttentionSectionProps) {
   const { theme } = useTheme();
   const navigate = useNavigate();
@@ -1011,12 +1038,29 @@ function AttentionSection({
     return `Community benchmark: ${communityPct}% average donation health across ${clanBenchmark.sampleCount} audited clans · this clan ${ownText}${standing}`;
   })();
 
-  // The tab is a fresh view per visit: the target (and the ratio boxes'
-  // drafts inside the input) start from the 1:1 default every time the
-  // visitor opens the tab, because the boxes only mount here and a draft
-  // pair cannot be re-derived from the float target without lying (the
-  // same call session 24 made, now scoped to the tab).
+  // The tab is a fresh view per visit for the boxes' drafts: they only
+  // mount here, and a draft pair cannot be re-derived from a float
+  // target without lying (the same call session 24 made, scoped to the
+  // tab). The target itself now seeds from the persisted preference
+  // (T-M5-7): a signed-in visitor's profiles.preferences donationRatio
+  // applies while the visitor has not touched the tab's controls, and
+  // the first box edit locks the tab's own choice for the visit. The
+  // untouched gate is what keeps the boxes and the engine honest: when
+  // the preference resolves late, both the target and the boxes' drafts
+  // (through initialTargetPair) move together, and once either is
+  // touched neither moves again.
   const [target, setTarget] = useState<DonationTarget>(DEFAULT_DONATION_TARGET);
+  const [visitorAdjusted, setVisitorAdjusted] = useState(false);
+  useEffect(() => {
+    if (!visitorAdjusted) {
+      setTarget(initialTarget);
+    }
+  }, [initialTarget, visitorAdjusted]);
+
+  const selectTarget = (next: DonationTarget) => {
+    setVisitorAdjusted(true);
+    setTarget(next);
+  };
 
   // The donation balance is computed from the same members the roster
   // holds (SR-09: one fetch, no per-member requests). Pure, so it
@@ -1079,7 +1123,11 @@ function AttentionSection({
 
   return (
     <>
-      <AttentionControls summary={balance.summary} onSelectTarget={setTarget} />
+      <AttentionControls
+        summary={balance.summary}
+        onSelectTarget={selectTarget}
+        initialTargetPair={initialTargetPair}
+      />
       {benchmarkNote !== null ? (
         <Text style={benchmarkNoteStyle(theme)}>{benchmarkNote}</Text>
       ) : null}
@@ -1112,6 +1160,9 @@ function AttentionSection({
 interface AttentionControlsProps {
   summary: ReturnType<typeof computeDonationBalance>['summary'];
   onSelectTarget: (target: DonationTarget) => void;
+  /** The persisted target's exact box pair, seeded into the boxes while
+   * untouched (the no-lying rule: the drafts mirror the engine's target). */
+  initialTargetPair: RatioPair | null;
 }
 
 // The controls row the Needs Attention tab renders above its table: the
@@ -1119,7 +1170,7 @@ interface AttentionControlsProps {
 // readout. The needs-attention switch is gone with the toggle era, the
 // tab itself is the switch now, so the boxes are always live here and the
 // disable-not-hide dance retired with them.
-function AttentionControls({ summary, onSelectTarget }: AttentionControlsProps) {
+function AttentionControls({ summary, onSelectTarget, initialTargetPair }: AttentionControlsProps) {
   const { theme } = useTheme();
   const styles = useMemo(() => createDonationBarStyles(theme), [theme]);
   const healthText =
@@ -1132,7 +1183,11 @@ function AttentionControls({ summary, onSelectTarget }: AttentionControlsProps) 
       : `${summary.flagged} flagged of ${summary.membersWithData}`;
   return (
     <View style={styles.controlBar}>
-      <DonationRatioInput onSelectTarget={onSelectTarget} styles={styles} />
+      <DonationRatioInput
+        onSelectTarget={onSelectTarget}
+        initialTargetPair={initialTargetPair}
+        styles={styles}
+      />
       <Text style={styles.healthLabel}>{healthText}</Text>
       <Text style={styles.healthLabel}>{flaggedText}</Text>
     </View>
@@ -1143,6 +1198,11 @@ function AttentionControls({ summary, onSelectTarget }: AttentionControlsProps) 
 
 interface DonationRatioInputProps {
   onSelectTarget: (target: DonationTarget) => void;
+  /** The persisted target's exact box pair (T-M5-7); the drafts start from
+   * it and follow it while untouched, so the boxes mirror the engine's
+   * target instead of lying at 1:1. Null keeps the classic "1" / "1"
+   * drafts (default target, or a stored float no box pair spells). */
+  initialTargetPair: RatioPair | null;
   styles: ReturnType<typeof createDonationBarStyles>;
 }
 
@@ -1154,9 +1214,23 @@ interface DonationRatioInputProps {
 // drafts start at "1"/"1", mirroring DEFAULT_DONATION_TARGET's 1:1; the
 // parsed pair is the only writer of the target, so the boxes never drift
 // from what the engine runs with.
-function DonationRatioInput({ onSelectTarget, styles }: DonationRatioInputProps) {
-  const [givenDraft, setGivenDraft] = useState('1');
-  const [receivedDraft, setReceivedDraft] = useState('1');
+function DonationRatioInput({ onSelectTarget, initialTargetPair, styles }: DonationRatioInputProps) {
+  const [givenDraft, setGivenDraft] = useState(
+    initialTargetPair ? String(initialTargetPair.given) : '1',
+  );
+  const [receivedDraft, setReceivedDraft] = useState(
+    initialTargetPair ? String(initialTargetPair.received) : '1',
+  );
+  // The visitor's first keystroke on either box locks the drafts for the
+  // visit; until then the drafts follow the persisted pair as it arrives
+  // (the preference read starts at mount and the tab opens after the clan
+  // fetch, so the pair is usually already resolved).
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (touched || !initialTargetPair) return;
+    setGivenDraft(String(initialTargetPair.given));
+    setReceivedDraft(String(initialTargetPair.received));
+  }, [initialTargetPair, touched]);
 
   // The pair parses as soon as both sides hold a whole number and the
   // received side is at least 1 ("give 1 for every 0 received" is not a
@@ -1176,6 +1250,7 @@ function DonationRatioInput({ onSelectTarget, styles }: DonationRatioInputProps)
         <TextInput
           value={givenDraft}
           onChangeText={(text) => {
+            setTouched(true);
             setGivenDraft(text);
             apply(text, receivedDraft);
           }}
@@ -1191,6 +1266,7 @@ function DonationRatioInput({ onSelectTarget, styles }: DonationRatioInputProps)
         <TextInput
           value={receivedDraft}
           onChangeText={(text) => {
+            setTouched(true);
             setReceivedDraft(text);
             apply(givenDraft, text);
           }}
