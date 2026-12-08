@@ -43,6 +43,9 @@ export type GlyphName =
   | 'home'
   | 'star'
   | 'user'
+  | 'account'
+  | 'sign-in'
+  | 'sign-out'
   | 'shield'
   | 'search'
   | 'code';
@@ -59,6 +62,24 @@ const GLYPH_PATHS: Record<GlyphName, ReadonlyArray<string>> = {
   star: ['M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z'],
   // The user mark: head and shoulders silhouette.
   user: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 20c0-3.3 3.6-6 8-6s8 2.7 8 6'],
+  // The account badge: user silhouette inside a circular frame.
+  account: [
+    'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+    'M12 12.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z',
+    'M6.5 18.8c1.3-2.1 3.3-3.1 5.5-3.1s4.2 1 5.5 3.1',
+  ],
+  // The sign-in mark: arrow entering a frame.
+  'sign-in': [
+    'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4',
+    'M10 17l5-5-5-5',
+    'M15 12H3',
+  ],
+  // The sign-out mark: arrow exiting a frame.
+  'sign-out': [
+    'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4',
+    'M16 17l5-5-5-5',
+    'M21 12H9',
+  ],
   // The shield mark: clan crest contour.
   shield: ['M12 2l8 3v6c0 5.5-3.8 10.3-8 11.5-4.2-1.2-8-6-8-11.5V5l8-3z'],
   // The search mark: magnifying glass lens and handle.

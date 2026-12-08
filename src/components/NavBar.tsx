@@ -10,8 +10,8 @@ import LookupSearch from './LookupSearch';
 
 // The nav bar (07 section 3, the owner's layout): a thin fixed row like a
 // tracker site, carrying the lookup box (player/clan mode picker plus
-// input), the page links (Home, Players, Clans, Contributors), and the
-// theme toggle. Every screen renders it; it is the app's one global
+// input), the page links (Home, Players, Clans, Compare), and the
+// account + theme controls. Every screen renders it; it is the app's one global
 // chrome, so the per-screen headers stop repeating the brand and the
 // theme control.
 //
@@ -51,7 +51,6 @@ const NAV_LINKS: ReadonlyArray<NavLinkSpec> = [
   { label: 'Players', route: '/players', matchPrefixes: ['/players', '/player/'], icon: 'user' },
   { label: 'Clans', route: '/clans', matchPrefixes: ['/clans', '/clan/'], icon: 'shield' },
   { label: 'Compare', route: '/compare', matchPrefixes: ['/compare'], icon: 'compare' },
-  { label: 'Contributors', route: '/contributors', matchPrefixes: ['/contributors'], icon: 'code' },
 ];
 
 function linkActive(spec: NavLinkSpec, pathname: string): boolean {
