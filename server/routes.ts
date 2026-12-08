@@ -13,6 +13,10 @@ import {
   type SupabaseCacheClient,
   type WaitUntilFn,
 } from './supabase-cache';
+import {
+  createStatsRecorder,
+  type StatsRecorderClient,
+} from './stats-recorder';
 import { fetchUpstream, UpstreamBusyError, UpstreamUnreachableError, type UpstreamResponse } from './upstream';
 import { encodeTag, normalizeTag } from './tags';
 import * as contract from './contract';
@@ -258,6 +262,9 @@ export interface RouteDefinition {
   tag?: string;
   classify: Classifier;
   supabaseCache?: SupabaseCacheClient | null;
+  /** The stats recorder; when omitted the env-configured one is used,
+   * and null (no Supabase) turns all recording into no-ops. */
+  statsRecorder?: StatsRecorderClient | null;
   waitUntil?: WaitUntilFn;
   fetchUpstreamImpl?: (path: string) => Promise<UpstreamResponse>;
   now?: () => number;
@@ -269,6 +276,40 @@ function defaultSupabaseCache(): SupabaseCacheClient | null {
     cachedSupabaseClient = createSupabaseCache();
   }
   return cachedSupabaseClient;
+}
+
+let cachedStatsRecorder: StatsRecorderClient | null | undefined;
+function defaultStatsRecorder(): StatsRecorderClient | null {
+  if (cachedStatsRecorder === undefined) {
+    cachedStatsRecorder = createStatsRecorder();
+  }
+  return cachedStatsRecorder;
+}
+
+/**
+ * The proxy-fetch bookkeeping (SR-22): one background task per served
+ * response. Player and clan misses also upsert the audited entity's
+ * summary row through the same shared engine math the screens use; every
+ * upstream call and every cache-served hit bumps the daily platform
+ * counters. All of it is best-effort and scheduled, never awaited inline.
+ */
+function recordProxyFetch(
+  recorder: StatsRecorderClient,
+  routeKind: RouteKind,
+  projectedBody: string,
+): Promise<void> {
+  switch (routeKind) {
+    case 'player':
+      return recorder
+        .recordPlayerAudit(projectedBody)
+        .then(() => recorder.bumpPlatform({ playerAudits: 1, upstreamCalls: 1 }));
+    case 'clan':
+      return recorder
+        .recordClanAudit(projectedBody)
+        .then(() => recorder.bumpPlatform({ clanAudits: 1, upstreamCalls: 1 }));
+    default:
+      return recorder.bumpPlatform({ upstreamCalls: 1 });
+  }
 }
 
 async function fetchAndClassify(
@@ -294,10 +335,17 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
   const nowMs = nowFn();
   const policy = ROUTE_CACHE_POLICY[definition.routeKind];
   const edgeHeader = contract.edgeCacheControl(policy.freshSeconds, policy.edgeSwrSeconds);
+  // The proxy-fetch bookkeeping client (SR-22): null whenever Supabase is
+  // unconfigured, in which case every recording below is a no-op.
+  const statsRecorder =
+    definition.statsRecorder === undefined ? defaultStatsRecorder() : definition.statsRecorder;
 
   const cached = definition.cache.get(definition.cacheKey);
   if (cached) {
     if (cached.status === 200) {
+      if (statsRecorder) {
+        scheduleBackground(statsRecorder.bumpPlatform({ cacheHits: 1 }), definition.waitUntil);
+      }
       return contract.rawJson(200, withAge(cached.body, cached.storedAt, nowMs), {
         'x-cache': 'HIT',
         'cache-control': edgeHeader,
@@ -330,6 +378,9 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
         definition.waitUntil,
       );
     }
+    if (statsRecorder) {
+      scheduleBackground(recordProxyFetch(statsRecorder, definition.routeKind, projected), definition.waitUntil);
+    }
     return { body: projected, fetchedAtMs };
   };
 
@@ -346,6 +397,9 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
       );
       if (l3Client) {
         scheduleBackground(l3Client.touch(definition.cacheKey, nowMs), definition.waitUntil);
+      }
+      if (statsRecorder) {
+        scheduleBackground(statsRecorder.bumpPlatform({ cacheHits: 1 }), definition.waitUntil);
       }
       return contract.rawJson(200, withAge(l3Hit.body, l3Hit.fetchedAtMs, nowMs), {
         'x-cache': 'SUPABASE-HIT',
@@ -374,6 +428,10 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
         definition.waitUntil,
       );
     }
+    // Serving the stale row is still a cache serve: the counter reads it.
+    if (statsRecorder) {
+      scheduleBackground(statsRecorder.bumpPlatform({ cacheHits: 1 }), definition.waitUntil);
+    }
     return contract.rawJson(200, withAge(l3Hit.body, l3Hit.fetchedAtMs, nowMs), {
       'x-cache': 'SUPABASE-STALE',
       'cache-control': edgeHeader,
@@ -391,6 +449,9 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
       });
     }
     case 'private': {
+      // storeSuccess already scheduled the proxy-fetch bookkeeping: the
+      // warlog branch of recordProxyFetch counts the upstream call, and a
+      // private log audits no entity.
       const { body, fetchedAtMs } = storeSuccess(PRIVATE_WARLOG_BODY, true);
       return contract.rawJson(200, withAge(body, fetchedAtMs, fetchedAtMs), {
         'x-cache': 'MISS',
@@ -418,6 +479,11 @@ export async function serve(definition: RouteDefinition): Promise<Response> {
           }),
           definition.waitUntil,
         );
+      }
+      // The 404 still consumed an upstream call (SR-22 counts what the
+      // proxy fetched, not what it found).
+      if (statsRecorder) {
+        scheduleBackground(statsRecorder.bumpPlatform({ upstreamCalls: 1 }), definition.waitUntil);
       }
       return contract.rawJson(404, body, { 'x-cache': 'MISS' });
     }

@@ -5,6 +5,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import apiSearch from '../api/search';
+import apiStats from '../api/stats';
 import apiClan from '../api/clan/[tag]';
 import apiPlayer from '../api/player/[tag]';
 import apiWar from '../api/clan/[tag]/war';
@@ -23,6 +24,7 @@ type Adapter = (req: unknown, res?: unknown) => Promise<Response | void>;
 
 const routes: Array<{ match: RegExp; handler: Adapter }> = [
   { match: /^\/api\/search$/, handler: apiSearch },
+  { match: /^\/api\/stats$/, handler: apiStats },
   { match: /^\/api\/player\/[^/]+$/, handler: apiPlayer },
   { match: /^\/api\/clan\/[^/]+\/warlog$/, handler: apiWarlog },
   { match: /^\/api\/clan\/[^/]+\/war$/, handler: apiWar },
@@ -76,7 +78,7 @@ const server = createServer((incoming, outgoing) => {
 
 server.listen(PORT, () => {
   console.log(`api dev server on http://localhost:${PORT}`);
-  console.log('routes: /api/search, /api/clan/:tag, /api/player/:tag, /api/clan/:tag/war, /api/clan/:tag/warlog');
+  console.log('routes: /api/search, /api/stats, /api/clan/:tag, /api/player/:tag, /api/clan/:tag/war, /api/clan/:tag/warlog');
   if (!process.env.COC_API_TOKEN) {
     console.log('COC_API_TOKEN is not set: upstream calls will answer 500 internal_error.');
     console.log('Put COC_API_TOKEN and COC_API_BASE_URL in .env at the repo root (never committed).');

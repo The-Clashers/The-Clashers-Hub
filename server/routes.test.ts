@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TtlCache } from './cache';
 import { classifyUpstream, classifyWarlog, parseSearchQuery, serve, tagFromPath, withAge } from './routes';
 import type { SupabaseCacheClient } from './supabase-cache';
+import type { StatsRecorderClient } from './stats-recorder';
 import { UpstreamBusyError, UpstreamUnreachableError } from './upstream';
 
 describe('tagFromPath', () => {
@@ -260,5 +261,188 @@ describe('serve 4-layer ISR + Supabase SWR pipeline', () => {
       expect(body.tag).toBe('#ABC');
       expect(body.fetchedAt).toBe(oldFetchedAtMs);
     }
+  });
+});
+
+describe('serve proxy-fetch stats recording (SR-22)', () => {
+  interface RecorderLog {
+    playerAudits: string[];
+    clanAudits: string[];
+    bumps: Array<Record<string, number>>;
+  }
+
+  function makeRecorder(log: RecorderLog): StatsRecorderClient {
+    return {
+      recordPlayerAudit: vi.fn(async (body: string) => {
+        log.playerAudits.push(body);
+      }),
+      recordClanAudit: vi.fn(async (body: string) => {
+        log.clanAudits.push(body);
+      }),
+      bumpPlatform: vi.fn(async (counters: Record<string, number>) => {
+        log.bumps.push(counters);
+      }),
+      readStats: vi.fn(async () => null),
+      runMaintenance: vi.fn(async () => null),
+    };
+  }
+
+  it('records a player audit and bumps player+upstream counters on a cold miss', async () => {
+    const log: RecorderLog = { playerAudits: [], clanAudits: [], bumps: [] };
+    const bgTasks: Promise<unknown>[] = [];
+    const response = await serve({
+      routeKind: 'player',
+      cache: new TtlCache(),
+      ttlMs: 300_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'player|#P1',
+      upstreamPath: '/players/%23P1',
+      classify: classifyUpstream,
+      statsRecorder: makeRecorder(log),
+      fetchUpstreamImpl: async () => ({
+        status: 200,
+        body: JSON.stringify({
+          tag: '#P1',
+          name: 'Alpha',
+          townHallLevel: 16,
+          troops: [{ name: 'Barbarian', level: 5, maxLevel: 20, village: 'home' }],
+          legendStatistics: { rank: 1 },
+        }),
+      }),
+      waitUntil: (promise) => bgTasks.push(promise),
+    });
+    await Promise.all(bgTasks);
+
+    expect(response.status).toBe(200);
+    expect(log.playerAudits).toHaveLength(1);
+    const recorded = JSON.parse(log.playerAudits[0]) as { tag: string; townHallLevel: number };
+    expect(recorded.tag).toBe('#P1');
+    expect(recorded.townHallLevel).toBe(16);
+    // The projected body the recorder sees is the tier's own projection:
+    // the legendStatistics noise is gone.
+    expect(log.playerAudits[0]).not.toContain('legendStatistics');
+    expect(log.bumps).toEqual([{ playerAudits: 1, upstreamCalls: 1 }]);
+  });
+
+  it('records a clan audit and bumps clan+upstream counters on a cold miss', async () => {
+    const log: RecorderLog = { playerAudits: [], clanAudits: [], bumps: [] };
+    const bgTasks: Promise<unknown>[] = [];
+    await serve({
+      routeKind: 'clan',
+      cache: new TtlCache(),
+      ttlMs: 180_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'clan|#C1',
+      upstreamPath: '/clans/%23C1',
+      classify: classifyUpstream,
+      statsRecorder: makeRecorder(log),
+      fetchUpstreamImpl: async () => ({
+        status: 200,
+        body: JSON.stringify({
+          tag: '#C1',
+          name: 'Umbra',
+          clanLevel: 12,
+          memberList: [{ tag: '#M1', name: 'Mem', donations: 2500, donationsReceived: 1000 }],
+        }),
+      }),
+      waitUntil: (promise) => bgTasks.push(promise),
+    });
+    await Promise.all(bgTasks);
+
+    expect(log.clanAudits).toHaveLength(1);
+    expect(log.clanAudits[0]).toContain('"clanLevel":12');
+    expect(log.bumps).toEqual([{ clanAudits: 1, upstreamCalls: 1 }]);
+  });
+
+  it('bumps only the upstream counter for the non-audit routes', async () => {
+    const log: RecorderLog = { playerAudits: [], clanAudits: [], bumps: [] };
+    const bgTasks: Promise<unknown>[] = [];
+    await serve({
+      routeKind: 'warlog',
+      cache: new TtlCache(),
+      ttlMs: 600_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'warlog|#C1',
+      upstreamPath: '/clans/%23C1/warlog',
+      classify: classifyWarlog,
+      statsRecorder: makeRecorder(log),
+      fetchUpstreamImpl: async () => ({ status: 200, body: '{"items":[]}' }),
+      waitUntil: (promise) => bgTasks.push(promise),
+    });
+    await Promise.all(bgTasks);
+
+    expect(log.playerAudits).toHaveLength(0);
+    expect(log.clanAudits).toHaveLength(0);
+    expect(log.bumps).toEqual([{ upstreamCalls: 1 }]);
+  });
+
+  it('counts a cache serve without re-recording the entity audit', async () => {
+    const log: RecorderLog = { playerAudits: [], clanAudits: [], bumps: [] };
+    const cache = new TtlCache();
+    const cachedBody = JSON.stringify({ tag: '#P1', name: 'Alpha', townHallLevel: 16 });
+    cache.set('player|#P1', { status: 200, body: cachedBody, storedAt: Date.now() }, 300_000);
+
+    const bgTasks: Promise<unknown>[] = [];
+    await serve({
+      routeKind: 'player',
+      cache,
+      ttlMs: 300_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'player|#P1',
+      upstreamPath: '/players/%23P1',
+      classify: classifyUpstream,
+      statsRecorder: makeRecorder(log),
+      fetchUpstreamImpl: async () => {
+        throw new Error('must not be called');
+      },
+      waitUntil: (promise) => bgTasks.push(promise),
+    });
+    await Promise.all(bgTasks);
+
+    expect(log.playerAudits).toHaveLength(0);
+    expect(log.bumps).toEqual([{ cacheHits: 1 }]);
+  });
+
+  it('counts the upstream call a 404 miss consumed', async () => {
+    const log: RecorderLog = { playerAudits: [], clanAudits: [], bumps: [] };
+    const bgTasks: Promise<unknown>[] = [];
+    const response = await serve({
+      routeKind: 'player',
+      cache: new TtlCache(),
+      ttlMs: 300_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'player|#NOPE',
+      upstreamPath: '/players/%23NOPE',
+      classify: classifyUpstream,
+      tag: '#NOPE',
+      statsRecorder: makeRecorder(log),
+      fetchUpstreamImpl: async () => ({ status: 404, body: '' }),
+      waitUntil: (promise) => bgTasks.push(promise),
+    });
+    await Promise.all(bgTasks);
+
+    expect(response.status).toBe(404);
+    expect(log.bumps).toEqual([{ upstreamCalls: 1 }]);
+  });
+
+  it('counts a private warlog serve as the upstream call it cost', async () => {
+    const log: RecorderLog = { playerAudits: [], clanAudits: [], bumps: [] };
+    const bgTasks: Promise<unknown>[] = [];
+    await serve({
+      routeKind: 'warlog',
+      cache: new TtlCache(),
+      ttlMs: 600_000,
+      negativeTtlMs: 30_000,
+      cacheKey: 'warlog|#C1',
+      upstreamPath: '/clans/%23C1/warlog',
+      classify: classifyWarlog,
+      statsRecorder: makeRecorder(log),
+      fetchUpstreamImpl: async () => ({ status: 403, body: '{"reason":"accessDenied"}' }),
+      waitUntil: (promise) => bgTasks.push(promise),
+    });
+    await Promise.all(bgTasks);
+
+    expect(log.clanAudits).toHaveLength(0);
+    expect(log.bumps).toEqual([{ upstreamCalls: 1 }]);
   });
 });
