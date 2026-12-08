@@ -489,7 +489,11 @@ function createScreenStyles(t: ReturnType<typeof useTheme>['theme']) {
       flexShrink: 1,
     },
     consentLink: {
-      color: c.accent,
+      // accentInk, not accent: the raw gold the accent token carries reads
+      // 2.1:1 against the light panel, under the 4.5:1 AA floor; accentInk
+      // is the token the system keeps for legible gold text (07 section
+      // 2.1, verified during the T-M5-8 contrast sweep).
+      color: c.accentInk,
       textDecorationLine: 'underline',
     },
     consentVersion: {

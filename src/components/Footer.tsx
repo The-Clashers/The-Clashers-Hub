@@ -20,6 +20,16 @@ const EXPLORE_LINKS: ReadonlyArray<FooterLink> = [
   { label: 'Contributors', route: '/contributors', hint: 'View project contributors' },
 ];
 
+// The account column (T-M5-8): the three destinations of the account
+// surface. /profile and /settings land with T-M5-7; their routes are the
+// designed destinations per the URL map, so NotFound holds their seat until
+// that card ships, the same call the NavBar's account control made.
+const ACCOUNT_LINKS: ReadonlyArray<FooterLink> = [
+  { label: 'Profile', route: '/profile', hint: 'Your profile and bound village' },
+  { label: 'Settings', route: '/settings', hint: 'Preferences and data controls' },
+  { label: 'Terms & Data Privacy', route: '/terms', hint: 'What we store and your data rights' },
+];
+
 const RESOURCE_LINKS: ReadonlyArray<FooterLink> = [
   {
     label: 'GitHub Repository',
@@ -90,6 +100,26 @@ export default function Footer() {
             <Text style={styles.columnHeading}>Explore</Text>
             <View style={styles.linkList}>
               {EXPLORE_LINKS.map((link) => (
+                <Pressable
+                  key={link.label}
+                  accessibilityRole="link"
+                  accessibilityLabel={link.label}
+                  accessibilityHint={link.hint}
+                  onPress={() => handleLinkPress(link)}
+                  onKeyDown={linkEnterActivation(() => handleLinkPress(link))}
+                  style={({ pressed }) => [styles.linkItem, pressed && styles.linkItemPressed]}
+                >
+                  <Text style={styles.linkText}>{link.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          {/* Account links */}
+          <View style={styles.linkColumn}>
+            <Text style={styles.columnHeading}>Account</Text>
+            <View style={styles.linkList}>
+              {ACCOUNT_LINKS.map((link) => (
                 <Pressable
                   key={link.label}
                   accessibilityRole="link"
