@@ -41,6 +41,8 @@ import { groupByVillage } from '../lib/village';
 import { recordRecentSearch } from '../lib/recent-searches';
 import { playerToProgressionTiles } from '../lib/progression-grid';
 import { usePageMeta } from '../lib/page-meta';
+import { usePlatformStats } from '../lib/use-platform-stats';
+import { benchmarkForTownHall, thPeerPercentile } from '../lib/th-peer-benchmark';
 import {
   referenceFrameInput,
   resolveFrameMax,
@@ -279,6 +281,31 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
     ],
   );
 
+  // The Town Hall peer benchmark (T-M5-3, AC-11): the TH-frame verdict
+  // is computed independently of the toggle because the community's
+  // recorded numbers are TH-frame by construction (the recorder reads the
+  // same frame), so the chip compares like against like whichever lens the
+  // visitor has chosen. Hidden while offline or below the sample floor.
+  const { stats: platformStats } = usePlatformStats();
+  const townHallVerdict = useMemo(
+    () => computeRushed(playerToUnitEntries(
+      player.troops,
+      player.spells,
+      player.heroes,
+      player.heroEquipment,
+      { kind: 'townHall', townHallLevel: player.townHallLevel },
+    )),
+    [player.troops, player.spells, player.heroes, player.heroEquipment, player.townHallLevel],
+  );
+  const peerBenchmark = useMemo(() => {
+    if (platformStats?.available !== true) return null;
+    const benchmark = benchmarkForTownHall(platformStats.benchmarksByTh, player.townHallLevel);
+    if (benchmark === null) return null;
+    const percentile = thPeerPercentile(benchmark, townHallVerdict.overallPercent);
+    if (percentile === null) return null;
+    return { percentile, sampleCount: benchmark.sampleCount };
+  }, [platformStats, player.townHallLevel, townHallVerdict]);
+
   // The header reads the ranked-ladder tier (the same field the roster's
   // rank column reads) and falls back to the classic league object when
   // the payload carries no tier, so the player header and the roster never
@@ -360,7 +387,12 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
   );
 
   const rushedCard = (
-    <RushedAnalysisCard verdict={verdict} frame={frame} townHallLevel={player.townHallLevel} />
+    <RushedAnalysisCard
+      verdict={verdict}
+      frame={frame}
+      townHallLevel={player.townHallLevel}
+      peerBenchmark={peerBenchmark}
+    />
   );
   const upgradeNextCard = (
     <UpgradeNextCard verdict={verdict} frame={frame} townHallLevel={player.townHallLevel} />
@@ -541,6 +573,11 @@ interface RushedAnalysisCardProps {
    * the scale note's yardstick. */
   frame: ReferenceFrame;
   townHallLevel: number;
+  /** The Town Hall peer benchmark (T-M5-3): this player's TH-frame
+   * percentile among the audited profiles at the same hall, plus the
+   * sample count behind it. Null while offline or below the sample floor,
+   * and the chip stays hidden then (AC-11's graceful branch). */
+  peerBenchmark: { percentile: number; sampleCount: number } | null;
 }
 
 // The flagship card the engine has been waiting for: the overall dial, the
@@ -551,7 +588,7 @@ interface RushedAnalysisCardProps {
 // this card only displays it (STD-09). The captions name the frame the
 // verdict measured against, so the dial never claims a ceiling it did not
 // read: the latest frame says so, the Town Hall frame names the hall.
-function RushedAnalysisCard({ verdict, frame, townHallLevel }: RushedAnalysisCardProps) {
+function RushedAnalysisCard({ verdict, frame, townHallLevel, peerBenchmark }: RushedAnalysisCardProps) {
   const { theme } = useTheme();
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -606,6 +643,11 @@ function RushedAnalysisCard({ verdict, frame, townHallLevel }: RushedAnalysisCar
               ? `${verdict.unitsCounted} units measured against the TH${townHallLevel} ceiling \u00B7 ${verdict.unitsMaxed} maxed for TH${townHallLevel} \u00B7 band scale 0 / 5 / 15 / 30%`
               : `${verdict.unitsCounted} units measured against the game's max levels \u00B7 ${verdict.unitsMaxed} already maxed \u00B7 band scale 0 / 5 / 15 / 30%`}
         </Text>
+        {peerBenchmark !== null ? (
+          <Text style={styles.peerBenchmark}>
+            Better than {peerBenchmark.percentile}% of audited TH{townHallLevel} profiles ({peerBenchmark.sampleCount} audited so far).
+          </Text>
+        ) : null}
       </View>
 
       {barRows.length > 0 ? (

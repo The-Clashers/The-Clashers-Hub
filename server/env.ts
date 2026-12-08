@@ -34,3 +34,13 @@ export function supabaseConfig(): SupabaseConfig | null {
   if (!url || !serviceRoleKey) return null;
   return { url, serviceRoleKey };
 }
+
+/**
+ * The shared secret that authorizes /api/stats?maintenance=1 (the 3-day
+ * keepalive workflow's trigger for run_storage_maintenance). Null when the
+ * workflow has not provisioned it, in which case the trigger stays locked.
+ */
+export function cronSecret(): string | null {
+  const secret = (process.env.CRON_SECRET || '').trim();
+  return secret === '' ? null : secret;
+}

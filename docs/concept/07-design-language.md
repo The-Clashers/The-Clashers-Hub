@@ -224,6 +224,29 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   the 44 px floor, keyboard focus, and the gold ring. The glass pass made
   it frosted: the canvas veil plus the shared backdrop blur over the
   scrolling page, on the resting shadow.
+- **Home landing screen:** `/` stacks the hero search box (the lookup
+  picker's hero variant with the recent searches strip under it), then
+  the Platform Pulse strip (T-M5-3): a panel of five label-above-value
+  counters (Profiles Audited, Clans Analyzed, Comparisons Run, Verified
+  Villages, Cache Hit %) from the live stats query; a green live dot and
+  `live` tag when the counters are real, the muted `sample data` tag
+  with the sample constants otherwise (AC-11's honest fallback), and
+  the quick link cards under it. The Analysis Engines showcase keeps its
+  three sample cards, each gaining one live community note when the stats
+  are available (the community's average rushed % and sample, the
+  average clan donation health and sample, and the trending matchup
+  pairing the most-audited player against the most-audited clan);
+  offline the cards read exactly as they always have. A Trending Audited
+  strip follows the showcase: the most-audited clans and players as
+  quick-jump chips (name, audit count) that open the entity's detail
+  screen; the whole section stays hidden offline.
+- **Clans search screen pre-search panel:** before any search is
+  submitted, `/clans` renders the live community's most-audited clans as
+  quick-jump chips (T-M5-3, `TrendingStrip` in clans-only mode) above
+  the standard "search for a clan" prompt, so the idle state still
+  offers somewhere real to go; offline the panel disappears and the
+  prompt alone carries the moment. A tapped chip records the lookup in
+  recent searches and opens the clan's detail screen.
 - **Compare landing screen:** `/compare` provides a head-to-head comparison
   hub with an active mode toggle (`Compare Players` or `Compare Clans`). Each
   mode offers two dedicated input boxes (Entity A and Entity B) with tag
@@ -305,7 +328,11 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   the plain number cell the roster's # column renders, so the two tables
   read as one family. No sort controls: the row order is the engine's
   judgment. Attacks left reads the current-war endpoint and dashes when
-  there is no war to count.
+  there is no war to count. When the live stats carry at least one audited
+  clan, the community donation benchmark line (T-M5-3, info ink) sits under
+  the controls row: the community's average donation health across the
+  audited sample read against this clan's own health share, above or below
+  the average named; hidden offline.
 - **War (current) tab:** the current-war view (T-M3-1) stacks three bands
   under the tab bar. The state banner: a tone dot and headline reading the
   war's state (preparation day, battle day, war ended, or no war), with
@@ -403,7 +430,12 @@ draw, which is why the ambience layer uses react-native-svg, the chart
   caption under it that names the active frame: "DEFICIT VS MAX" in
   the latest frame, "DEFICIT VS TH<n> CEILING" in the Town Hall frame),
   the band chip under the dial, the reading's own scale note (units
-  measured, the frame's own maxed phrase, the band scale), the
+  measured, the frame's own maxed phrase, the band scale), and, when the
+  live stats carry at least five audited profiles at the player's exact
+  hall, the Town Hall peer benchmark line under the scale note (T-M5-3,
+  info ink: "Better than N% of audited TH<n> profiles", the share of
+  same-hall audited peers whose recorded Town Hall frame rushed % is
+  worse; hidden offline or below the sample floor), the
   per-category `CategoryBars` (each bar colored by the band that
   category's own percentage falls into), and the skipped-units
   footnote when the engine counts any (SR-14). The upgrade-next list
@@ -494,6 +526,8 @@ draw, which is why the ambience layer uses react-native-svg, the chart
 | `Dropdown` | select-style control built on RN primitives: button trigger, portaled `listbox`, keyboard-complete (arrows, Enter, Escape, Home/End); the open list sizes its height to its options and only scrolls when it genuinely overflows |
 | `TagInput` | the player tag box: /player/:tag routing, through the one tag module ([03 §2](./03-features-list.md)) |
 | `RecentSearchesStrip` | compact chip strip for recent player and clan lookups persisted in localStorage (`F-13`, `FR-15`), with remove and clear controls |
+| `PlatformPulse` | the Home platform counters strip (T-M5-3): five label-above-value cells from the live stats query, the `live` / `sample data` state tag, and the green live dot |
+| `TrendingStrip` | the trending entities strip (T-M5-3): quick-jump chips (name, audit count) for the most-audited clans and players, clans-only mode for the `/clans` pre-search panel; chips open the entity's detail screen |
 | `PillButton` | the one pill button: search, retry, and footer-link actions all render it; primary gold, secondary raised panel, ghost (transparent with the strong border, the prototype's quiet action), optional leading `Glyph` (compare, refresh), link role with the trailing arrow for footer-style links, compact (tighter padding and gap, control-height floor kept) for inline seating (the compare landing's middle button) |
 | `ClanCard` | search result row: badge, level, members, location, and the family-friendly tag on the title row (a property, not a stat, so no chip) |
 | `ClanSearchPopup` | the compare landing's clan picker dialog: portaled to the body over the canvas veil at the overlay z-index, the search input with the three-character floor taught inline, one page of the search listing's own pickable rows, the loading/error/empty states the state matrix keeps, Escape and outside-press close with focus returned to the opener |

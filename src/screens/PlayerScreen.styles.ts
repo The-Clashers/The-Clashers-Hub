@@ -327,6 +327,17 @@ export function createStyles(t: AppTheme) {
       textAlign: 'center',
       maxWidth: 300,
     },
+    // The Town Hall peer benchmark chip (T-M5-3): the info ink the quiet
+    // facts carry, centered under the gauge's own scale note so the two
+    // readings read as one verdict block.
+    peerBenchmark: {
+      fontFamily: t.fontFamily.sans,
+      fontSize: t.fontSize.xs,
+      fontWeight: t.fontWeight.medium,
+      color: c.info,
+      textAlign: 'center',
+      maxWidth: 320,
+    },
     catBars: {
       alignSelf: 'stretch',
     },

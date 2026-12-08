@@ -199,6 +199,11 @@ export function createStyles(t: AppTheme, filterCellBasis: number) {
     resultsArea: {
       marginTop: t.spacing[5],
     },
+    // The pre-search popular-clans panel (T-M5-3): sits above the standard
+    // prompt with the same gap the prompt's siblings keep.
+    popularWrap: {
+      marginBottom: t.spacing[5],
+    },
     // The applied-filter chip row: one removable chip per applied filter
     // (plus Clear all), wrapping on a phone the same way the filter cells
     // do. It sits above the meta line because it describes the search

@@ -169,7 +169,7 @@ and enforces three watermarks:
 |---|---|---|
 | **Green** | `< 350 MB` (`< 70%`) | Delete expired `api_cache` rows (`now() >= expires_at`); keep top `20,000` `api_cache` rows by `last_accessed_at` (`2,000` max for `search`); keep latest `90` rows per tag in `player_progression_snapshots`. |
 | **Yellow** | `350 MB – 425 MB` (`70% – 85%`) | All Green sweeps, plus purge all `search` and `war` rows from `api_cache` immediately and tighten `api_cache` LRU cap from `20,000` to `10,000` rows. |
-| **Red** | `> 425 MB` (`> 85%`) | Emergency shedding: trim `api_cache` to top `2,500` most-accessed `clan`/`player` rows, trim `player_progression_snapshots` to `30` per tag, prune `entity_stats` rows with `view_count = 1` older than 14 days, and report `storagePressure: 'high'` in `/api/stats`. |
+| **Red** | `> 425 MB` (`> 85%`) | Emergency shedding: trim `api_cache` to top `2,500` most-accessed `clan`/`player` rows, trim `player_progression_snapshots` to `30` per tag, prune `entity_stats` rows with `view_count = 1` older than 14 days, and report `storagePressure: 'red'` in `/api/stats` (`'green'` / `'yellow'` / `'red'`, read from `pg_database_size` by `get_platform_stats()`). |
 
 **Execution schedule & keepalive:**
 1. Supabase `pg_cron` executes `SELECT public.run_storage_maintenance();` daily

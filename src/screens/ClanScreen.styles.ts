@@ -108,6 +108,21 @@ export function attentionNoteStyle(t: AppTheme) {
   }).note;
 }
 
+// The community donation benchmark line (T-M5-3): the info ink a quiet
+// comparison carries, under the controls row where the clan's own health
+// readout lives so the two numbers read as one comparison.
+export function benchmarkNoteStyle(t: AppTheme) {
+  const c = t.colors;
+  return StyleSheet.create({
+    note: {
+      fontFamily: t.fontFamily.sans,
+      fontSize: t.fontSize.sm,
+      color: c.info,
+      marginBottom: t.spacing[3],
+    },
+  }).note;
+}
+
 // The War tab's own styles (STD-13): the section rhythm and the roster
 // headings, the layout fragments too screen-specific to promote (STD-16).
 // The banner, standings, and tables own theirs.

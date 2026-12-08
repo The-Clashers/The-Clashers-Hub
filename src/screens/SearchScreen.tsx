@@ -19,6 +19,8 @@ import RefreshControl from '../components/RefreshControl';
 import { clanRouteFor, normalizeTagInput, TAG_REJECT_COPY } from '../lib/tag';
 import { recordRecentSearch, type RecentSearchItem } from '../lib/recent-searches';
 import RecentSearchesStrip from '../components/RecentSearchesStrip';
+import TrendingStrip from '../components/TrendingStrip';
+import { usePlatformStats } from '../lib/use-platform-stats';
 import { WAR_FREQUENCY_LABELS } from '../lib/war-frequency';
 import { busyRetryDelayMs, shouldRetryBusy } from '../lib/busy-retry';
 import {
@@ -295,6 +297,9 @@ export default function SearchScreen() {
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  // The live platform stats (T-M5-3): the pre-search default view reads the
+  // trending clans; offline the standard prompt carries the moment alone.
+  const { stats } = usePlatformStats();
   // The filter cell basis follows the shared breakpoint tiers: half-width
   // cells on a small phone, roomier cells from mobile up (the JS-driven
   // layout rule, same helper the roster's presentation switch uses).
@@ -799,10 +804,31 @@ export default function SearchScreen() {
 
           <View style={styles.resultsArea}>
             {submitted === null ? (
-              <EmptyState
-                title="Search for a clan"
-                body="Enter at least three characters of a clan name or paste a #tag above, then press Search. Use the filters to narrow by size, level, trophies, war frequency, or location."
-              />
+              <>
+                {/* The pre-search default view (T-M5-3, 10 section 7.1):
+                    the live community's most-audited clans as quick-jump
+                    chips above the standard prompt; offline the panel
+                    disappears and the prompt alone carries the moment. */}
+                {stats?.available === true && stats.trending.clans.length > 0 ? (
+                  <View style={styles.popularWrap}>
+                    <TrendingStrip
+                      clans={stats.trending.clans}
+                      players={[]}
+                      show="clans"
+                      title="Popular & Recently Audited Clans"
+                      caption="The clans this platform reads the most; tap one to open its roster."
+                      onSelect={(tag) => {
+                        recordRecentSearch({ kind: 'clan', query: tag });
+                        navigate(clanRouteFor(tag));
+                      }}
+                    />
+                  </View>
+                ) : null}
+                <EmptyState
+                  title="Search for a clan"
+                  body="Enter at least three characters of a clan name or paste a #tag above, then press Search. Use the filters to narrow by size, level, trophies, war frequency, or location."
+                />
+              </>
             ) : query.isPending ? (
               <View
                 style={styles.skeletonWrap}
