@@ -517,7 +517,8 @@ draw, which is why the ambience layer uses react-native-svg, the chart
 
 | Component | Purpose |
 |---|---|
-| `NavBar` | the thin fixed row every page renders: the shield brand lockup, `LookupSearch`, the page links (Home with its home glyph), the theme toggle, plus the in-flow spacer that reserves its height; frosted glass since the rework (canvas veil + shared blur) |
+| `NavBar` | the thin fixed row every page renders: the shield brand lockup, `LookupSearch`, the page links (Home with its home glyph), the account control beside the theme toggle, plus the in-flow spacer that reserves its height; frosted glass since the rework (canvas veil + shared blur) |
+| `AccountControl` | the NavBar's account control beside the theme toggle (FR-20, SR-23): a "Sign in" link to `/auth` when signed out, the display name (truncated) linking to `/profile` plus a "Sign out" button when signed in, and nothing while the session loads or Supabase is not configured |
 | `Footer` | the global site footer: brand lockup, explore navigation, external resources, Supercell Fan Content Policy disclaimer, and MIT license notice; pinned to the page bottom through the app shell — `#root` (index.html) is a min-height flex column and every screen's root grows inside it, so the footer lands on the viewport's bottom edge on short pages and rides below the content on long ones |
 | `GlassAmbience` | the canvas's two glow fields: one fixed, pointer-transparent SVG behind every screen, the radial gradients Views cannot draw |
 | `LookupSearch` + `LookupModePicker` | the one search box (nav-thin and hero-sized): the mode picker is the small icon dropdown that says player or clan; player mode is tag-only, clan mode takes a name or `#tag` |
