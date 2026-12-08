@@ -15,7 +15,7 @@
 //   1. Validate Supabase session JWT.
 //   2. Delete the caller's 1:1 row from public.linked_coc_accounts.
 
-import { computeRushed, playerToUnitEntries } from '../src/engines/rushed';
+import { buildSnapshotPayload } from './progression-snapshot';
 import {
   badRequest,
   internalError,
@@ -103,86 +103,6 @@ async function verifySupabaseJwt(
   } finally {
     clearTimeout(timer);
   }
-}
-
-interface RawUnit {
-  name: string;
-  level: number;
-  maxLevel: number | null;
-  village: string;
-}
-
-function toRawUnits(raw: unknown): RawUnit[] {
-  if (!Array.isArray(raw)) return [];
-  const units: RawUnit[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) continue;
-    if (typeof entry.name !== 'string' || entry.name === '') continue;
-    units.push({
-      name: entry.name,
-      level: numberOr(entry.level, 1),
-      maxLevel:
-        typeof entry.maxLevel === 'number' && Number.isFinite(entry.maxLevel)
-          ? entry.maxLevel
-          : null,
-      village: typeof entry.village === 'string' ? entry.village : 'home',
-    });
-  }
-  return units;
-}
-
-function sumHeroLevels(rawHeroes: unknown): number {
-  if (!Array.isArray(rawHeroes)) return 0;
-  let total = 0;
-  for (const entry of rawHeroes) {
-    if (!isRecord(entry)) continue;
-    if (typeof entry.village === 'string' && entry.village !== 'home') continue;
-    total += numberOr(entry.level, 0);
-  }
-  return total;
-}
-
-function roundPct(value: number | null): number | null {
-  if (value === null || !Number.isFinite(value)) return null;
-  return Math.round(value * 100) / 100;
-}
-
-function categoryPct(
-  verdict: ReturnType<typeof computeRushed>,
-  category: 'heroes' | 'troops' | 'spells' | 'petsSiege',
-): number | null {
-  const found = verdict.categories.find((c) => c.category === category);
-  return found ? roundPct(found.percent) : null;
-}
-
-function buildSnapshotPayload(player: Record<string, unknown>, playerTag: string, now: Date) {
-  const townHallLevel = numberOr(player.townHallLevel, 0);
-  const troops = toRawUnits(player.troops);
-  const spells = toRawUnits(player.spells);
-  const heroes = toRawUnits(player.heroes);
-  const heroEquipment = toRawUnits(player.heroEquipment);
-
-  const entries = playerToUnitEntries(troops, spells, heroes, heroEquipment, {
-    kind: 'townHall',
-    townHallLevel,
-  });
-  const verdict = computeRushed(entries);
-
-  return {
-    player_tag: playerTag,
-    snapshot_date: now.toISOString().slice(0, 10),
-    town_hall_level: townHallLevel,
-    rushed_pct: roundPct(verdict.overallPercent) ?? 0,
-    heroes_pct: categoryPct(verdict, 'heroes'),
-    troops_pct: categoryPct(verdict, 'troops'),
-    spells_pct: categoryPct(verdict, 'spells'),
-    equipment_pct: null,
-    pets_siege_pct: categoryPct(verdict, 'petsSiege'),
-    hero_levels_sum: sumHeroLevels(player.heroes),
-    trophies: numberOr(player.trophies, 0),
-    war_stars: numberOr(player.warStars, 0),
-    donations: numberOr(player.donations, 0),
-  };
 }
 
 async function postgrestRequest(

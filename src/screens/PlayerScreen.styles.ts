@@ -113,9 +113,23 @@ export function createStyles(t: AppTheme) {
     },
 
     // The identity card: crest, name, tag + clan line, 2x2 stat grid,
-    // and full-width compare pill button.
+    // and the actions block (the compare pill beside the watchlist star).
     identityCard: {
       gap: t.spacing[5],
+    },
+    // The compare pill keeps the full-width commitment it had alone; the
+    // star toggle seats at its side, and the row wraps when the viewport
+    // cannot seat the pair (the pill's own minWidth keeps it readable).
+    identityActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      columnGap: t.spacing[2],
+      rowGap: t.spacing[2],
+    },
+    identityCompareSlot: {
+      flex: 1,
+      minWidth: 220,
     },
     refreshCard: {
       alignItems: 'center',

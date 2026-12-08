@@ -25,9 +25,15 @@ import RefreshControl from '../components/RefreshControl';
 import SkeletonBlock, { useSkeletonPulse } from '../components/SkeletonBlock';
 import UnitIcon from '../components/UnitIcon';
 import VerifiedOwnerBadge from '../components/VerifiedOwnerBadge';
+import BookmarkToggle from '../components/BookmarkToggle';
+import ProgressionDeltaBanner from '../components/ProgressionDeltaBanner';
 import { fetchPlayerVerifiedStatus } from '../api/account';
+import { fetchProgressionSnapshots } from '../api/progression';
 import { useAuth } from '../auth';
 import { fetchPlayer, PlayerFetchError, type PlayerResponse } from '../api/player';
+import { useWatchlist } from '../lib/use-watchlist';
+import { bookmarkTargetKey } from '../lib/watchlist';
+import { computeProgressionDelta } from '../lib/progression-delta';
 import { busyRetryDelayMs, shouldRetryBusy } from '../lib/busy-retry';
 import {
   ACHIEVEMENT_FILTER_LABELS,
@@ -233,6 +239,43 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
   const styles = useMemo(() => createStyles(theme), [theme]);
   const navigate = useNavigate();
   const { linkedAccount } = useAuth();
+
+  // The watchlist bookmark (T-M5-6, FR-22): a star toggle on the identity
+  // card, saving through useWatchlist (localStorage when signed out,
+  // user_saved_entities when signed in). The cloud cap error surfaces as a
+  // quiet line under the pill; the local save stands either way.
+  const watchlist = useWatchlist();
+  const bookmarkKey = bookmarkTargetKey(player.tag);
+  const bookmarkSaved = watchlist.ready && watchlist.isSaved('player_bookmark', bookmarkKey);
+  const [bookmarkError, setBookmarkError] = useState<string | null>(null);
+  const handleToggleBookmark = () => {
+    setBookmarkError(null);
+    void watchlist
+      .toggleBookmark({ kind: 'player_bookmark', tag: player.tag, label: player.name })
+      .then((outcome) => {
+        if (outcome.saved && outcome.cloudError) {
+          setBookmarkError(outcome.cloudError);
+        }
+      });
+  };
+
+  // The 30-day progression delta banner (T-M5-6, FR-22): the owner's own
+  // bound village only — RLS scopes the snapshot read to the bound owner,
+  // so no other visitor's view of /player/:tag carries it. Two or more
+  // snapshots gate the delta inside the calculator.
+  const isBoundOwner = linkedAccount?.playerTag === player.tag;
+  const progressionQuery = useQuery({
+    queryKey: ['progression', player.tag] as const,
+    queryFn: () => fetchProgressionSnapshots(player.tag),
+    staleTime: PLAYER_STALE_TIME_MS,
+    retry: false,
+    enabled: isBoundOwner,
+  });
+  const progressionDelta = useMemo(
+    () => (progressionQuery.data ? computeProgressionDelta(progressionQuery.data) : null),
+    [progressionQuery.data],
+  );
+
   const verifiedQuery = useQuery({
     queryKey: ['player-verified', player.tag] as const,
     queryFn: () => fetchPlayerVerifiedStatus(player.tag),
@@ -386,17 +429,31 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
         ))}
       </View>
 
-      <PillButton
-        label="Compare this player"
-        icon="compare"
-        onPress={() =>
-          navigate(
-            `/compare?mode=players&a=${encodeURIComponent(player.tag.replace(/^#/, ''))}`,
-          )
-        }
-        hint="Opens the compare screen with this player pre-selected."
-        stretch
-      />
+      {/* The card's actions block (07 section 3): the gold compare pill
+          beside the watchlist star toggle (T-M5-6), the pair wrapping under
+          the stat grid on narrow viewports. */}
+      <View style={styles.identityActions}>
+        <View style={styles.identityCompareSlot}>
+          <PillButton
+            label="Compare this player"
+            icon="compare"
+            onPress={() =>
+              navigate(
+                `/compare?mode=players&a=${encodeURIComponent(player.tag.replace(/^#/, ''))}`,
+              )
+            }
+            hint="Opens the compare screen with this player pre-selected."
+            stretch
+          />
+        </View>
+        <BookmarkToggle
+          saved={bookmarkSaved}
+          onPress={handleToggleBookmark}
+          error={bookmarkError}
+          label="Save to Watchlist"
+          accessibilityLabel={`Save ${player.name} to watchlist`}
+        />
+      </View>
     </View>
   );
 
@@ -408,6 +465,11 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
       peerBenchmark={peerBenchmark}
     />
   );
+  // The owner's progression banner seats directly under the rushed
+  // analysis it summarizes over time; null for every other visitor.
+  const progressionBanner = progressionDelta ? (
+    <ProgressionDeltaBanner delta={progressionDelta} />
+  ) : null;
   const upgradeNextCard = (
     <UpgradeNextCard verdict={verdict} frame={frame} townHallLevel={player.townHallLevel} />
   );
@@ -463,6 +525,7 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
           <View style={styles.identityColumn}>
             {identityCard}
             {rushedCard}
+            {progressionBanner}
             {upgradeNextCard}
             {refreshCard}
           </View>
@@ -477,6 +540,7 @@ function PlayerSuccess({ player, onRefresh, isRefreshing }: PlayerSuccessProps) 
           {identityCard}
           <View style={styles.sectionStack}>
             {rushedCard}
+            {progressionBanner}
             {upgradeNextCard}
             {refreshCard}
             {heroCard}
