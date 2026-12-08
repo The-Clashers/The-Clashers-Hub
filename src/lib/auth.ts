@@ -98,6 +98,13 @@ export function friendlyAuthMessage(message: string): string {
   if (m.includes('email not confirmed')) {
     return 'Please confirm your email before signing in.';
   }
+  if (
+    m.includes('otp_expired') ||
+    m.includes('invalid or has expired') ||
+    m.includes('token has expired')
+  ) {
+    return 'That confirmation link or code is invalid or has expired. Request a new email or enter your 6-digit code.';
+  }
   if (m.includes('rate limit') || m.includes('for security purposes')) {
     return 'Too many attempts. Please wait a moment and try again.';
   }
@@ -105,6 +112,34 @@ export function friendlyAuthMessage(message: string): string {
     return 'Enter a valid email address.';
   }
   return message;
+}
+
+export function validateOtp(code: string): string | null {
+  const value = code.trim();
+  if (!value) return 'Verification code is required.';
+  if (!/^\d{6}$/.test(value)) return 'Enter the 6-digit code from your email.';
+  return null;
+}
+
+export function buildEmailRedirectUrl(origin: string): string {
+  return `${origin.replace(/\/+$/, '')}/auth`;
+}
+
+/** Extracts a user-facing error from a Supabase Auth redirect URL (hash or query). */
+export function parseAuthRedirectError(hash: string, search = ''): string | null {
+  const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+  const searchParams = new URLSearchParams(search.replace(/^\?/, ''));
+  const code = hashParams.get('error_code') ?? searchParams.get('error_code') ?? '';
+  const desc =
+    hashParams.get('error_description') ?? searchParams.get('error_description') ?? '';
+  const err = hashParams.get('error') ?? searchParams.get('error') ?? '';
+  if (!code && !desc && !err) return null;
+  if (code) {
+    const mapped = friendlyAuthMessage(code);
+    if (mapped !== code) return mapped;
+  }
+  if (desc) return friendlyAuthMessage(desc);
+  return friendlyAuthMessage(err);
 }
 
 // The profile row inserted into public.profiles on sign-up (AC-12). The RLS

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useTheme, createBaseStyles } from '../theme';
 import { useAuth } from '../auth';
 import { usePageMeta } from '../lib/page-meta';
 import PillButton from '../components/PillButton';
 import {
   hasErrors,
+  parseAuthRedirectError,
+  validateEmail,
+  validateOtp,
   validateSignIn,
   validateSignUp,
   type AuthFieldErrors,
@@ -36,7 +39,8 @@ export default function AuthScreen() {
   const base = useMemo(() => createBaseStyles(theme), [theme]);
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
   const navigate = useNavigate();
-  const { status, signUp, signIn } = useAuth();
+  const location = useLocation();
+  const { status, signUp, signIn, resendConfirmation, verifyEmailOtp } = useAuth();
 
   usePageMeta({
     title: 'Sign in or create an account',
@@ -53,6 +57,21 @@ export default function AuthScreen() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmationNote, setConfirmationNote] = useState<string | null>(null);
+  const [showVerificationTools, setShowVerificationTools] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resending, setResending] = useState(false);
+
+  // Surface any error Supabase placed in the redirect URL (e.g. otp_expired).
+  useEffect(() => {
+    const redirectError = parseAuthRedirectError(location.hash, location.search);
+    if (redirectError) {
+      setSubmitError(redirectError);
+      setShowVerificationTools(true);
+      navigate('/auth', { replace: true });
+    }
+  }, [location.hash, location.search, navigate]);
 
   // An authenticated visitor has no business on /auth; bounce to home, where
   // the NavBar's AccountControl reflects the signed-in state. replace so the
@@ -68,6 +87,8 @@ export default function AuthScreen() {
     setErrors({});
     setSubmitError(null);
     setConfirmationNote(null);
+    setShowVerificationTools(false);
+    setOtpError(null);
   }, []);
 
   const onSubmit = useCallback(async () => {
@@ -90,8 +111,9 @@ export default function AuthScreen() {
         }
         if (result.needsConfirmation) {
           setConfirmationNote(
-            'We sent a confirmation link to your email. Open it to finish creating your account.',
+            'We sent a confirmation link to your email. Open it or enter the 6-digit code below to finish creating your account.',
           );
+          setShowVerificationTools(true);
         }
         // No confirmation needed: the session is established and the redirect
         // effect above sends the user home.
@@ -99,12 +121,61 @@ export default function AuthScreen() {
         const result = await signIn({ email, password });
         if (!result.ok) {
           setSubmitError(result.error);
+          if (result.error?.toLowerCase().includes('confirm your email')) {
+            setShowVerificationTools(true);
+          }
         }
       }
     } finally {
       setSubmitting(false);
     }
   }, [mode, email, password, displayName, termsAccepted, signUp, signIn]);
+
+  const onVerifyOtp = useCallback(async () => {
+    setOtpError(null);
+    const emailErr = validateEmail(email);
+    if (emailErr) {
+      setErrors((prev) => ({ ...prev, email: emailErr }));
+      return;
+    }
+    const codeErr = validateOtp(otpCode);
+    if (codeErr) {
+      setOtpError(codeErr);
+      return;
+    }
+    setVerifyingOtp(true);
+    try {
+      const res = await verifyEmailOtp({ email, token: otpCode });
+      if (!res.ok) {
+        setOtpError(res.error);
+      }
+    } finally {
+      setVerifyingOtp(false);
+    }
+  }, [email, otpCode, verifyEmailOtp]);
+
+  const onResendConfirmation = useCallback(async () => {
+    setSubmitError(null);
+    setOtpError(null);
+    const emailErr = validateEmail(email);
+    if (emailErr) {
+      setErrors((prev) => ({ ...prev, email: emailErr }));
+      return;
+    }
+    setResending(true);
+    try {
+      const res = await resendConfirmation(email);
+      if (!res.ok) {
+        setSubmitError(res.error);
+        return;
+      }
+      setConfirmationNote(
+        'A new confirmation email has been sent. Open the link or enter the 6-digit code below.',
+      );
+    } finally {
+      setResending(false);
+    }
+  }, [email, resendConfirmation]);
 
   if (status === 'unavailable') {
     return (
@@ -268,9 +339,48 @@ export default function AuthScreen() {
               <PillButton
                 label={isSignUp ? 'Create account' : 'Sign in'}
                 onPress={onSubmit}
-                disabled={submitting}
+                disabled={submitting || verifyingOtp || resending}
                 stretch
               />
+
+              {showVerificationTools ? (
+                <View style={styles.verifyBox}>
+                  <Field
+                    label="6-digit verification code"
+                    error={otpError ?? undefined}
+                    hint="Enter your email above and paste the code from your confirmation email, or resend it."
+                    styles={styles}
+                  >
+                    <TextInput
+                      value={otpCode}
+                      onChangeText={setOtpCode}
+                      placeholder="123456"
+                      placeholderTextColor={theme.colors.textMuted}
+                      keyboardType="number-pad"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      maxLength={6}
+                      accessibilityLabel="6-digit verification code"
+                      style={styles.input}
+                      editable={!verifyingOtp && !resending}
+                    />
+                  </Field>
+                  <View style={styles.verifyActions}>
+                    <PillButton
+                      label={verifyingOtp ? 'Verifying…' : 'Verify code'}
+                      variant="secondary"
+                      onPress={onVerifyOtp}
+                      disabled={verifyingOtp || resending}
+                    />
+                    <PillButton
+                      label={resending ? 'Sending…' : 'Resend email'}
+                      variant="secondary"
+                      onPress={onResendConfirmation}
+                      disabled={verifyingOtp || resending}
+                    />
+                  </View>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -526,6 +636,17 @@ function createScreenStyles(t: ReturnType<typeof useTheme>['theme']) {
       fontFamily: t.fontFamily.sans,
       fontSize: t.fontSize.sm,
       color: c.success,
+    },
+    verifyBox: {
+      gap: t.spacing[3],
+      paddingTop: t.spacing[3],
+      borderTopWidth: 1,
+      borderTopColor: c.panelBorder,
+    },
+    verifyActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: t.spacing[2],
     },
   });
 }

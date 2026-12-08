@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { CURRENT_TERMS_VERSION } from './terms';
 import {
+  buildEmailRedirectUrl,
   buildProfileInsert,
   clearPendingSignup,
   friendlyAuthMessage,
   hasErrors,
+  parseAuthRedirectError,
   pendingSignupKey,
   readPendingSignup,
   stashPendingSignup,
   validateDisplayName,
   validateEmail,
+  validateOtp,
   validatePassword,
   validateSignIn,
   validateSignUp,
@@ -202,5 +205,33 @@ describe('pending sign-up stash', () => {
     expect(readPendingSignup('nobody@example.com', storage)).toBeNull();
     storage.setItem(pendingSignupKey('bad@example.com'), '{not json');
     expect(readPendingSignup('bad@example.com', storage)).toBeNull();
+  });
+});
+
+describe('email redirect and OTP helpers', () => {
+  it('builds the /auth redirect URL from origin', () => {
+    expect(buildEmailRedirectUrl('http://localhost:5173/')).toBe('http://localhost:5173/auth');
+    expect(buildEmailRedirectUrl('https://clashers.example.com')).toBe('https://clashers.example.com/auth');
+  });
+
+  it('validates 6-digit OTP codes', () => {
+    expect(validateOtp('')).toBe('Verification code is required.');
+    expect(validateOtp('12345')).toBe('Enter the 6-digit code from your email.');
+    expect(validateOtp('12ab56')).toBe('Enter the 6-digit code from your email.');
+    expect(validateOtp(' 123456 ')).toBeNull();
+  });
+
+  it('parses Supabase redirect errors from hash or query', () => {
+    expect(parseAuthRedirectError('')).toBeNull();
+    expect(
+      parseAuthRedirectError(
+        '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=',
+      ),
+    ).toBe(
+      'That confirmation link or code is invalid or has expired. Request a new email or enter your 6-digit code.',
+    );
+    expect(parseAuthRedirectError('', '?error_description=Something+went+wrong')).toBe(
+      'Something went wrong',
+    );
   });
 });

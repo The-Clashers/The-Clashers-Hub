@@ -11,10 +11,13 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 import { getSupabase } from '../lib/supabase';
 import {
+  buildEmailRedirectUrl,
   buildProfileInsert,
   clearPendingSignup,
+  DISPLAY_NAME_MIN,
   friendlyAuthMessage,
   readPendingSignup,
+  stashPendingSignup,
 } from '../lib/auth';
 import { CURRENT_TERMS_VERSION } from '../lib/terms';
 import { asLinkedCocAccount, type LinkedCocAccount } from '../api/account';
@@ -64,6 +67,8 @@ export interface AuthContextValue {
   refreshLinkedAccount: () => Promise<void>;
   signUp: (input: { email: string; password: string; displayName: string }) => Promise<SignUpResult>;
   signIn: (input: { email: string; password: string }) => Promise<SignInResult>;
+  resendConfirmation: (email: string) => Promise<SignInResult>;
+  verifyEmailOtp: (input: { email: string; token: string }) => Promise<SignInResult>;
   signOut: () => Promise<void>;
 }
 
@@ -89,6 +94,11 @@ function asProfileRow(data: unknown): ProfileRow | null {
 function toAuthUser(user: User | null): AuthUser | null {
   if (!user) return null;
   return { id: user.id, email: user.email ?? '' };
+}
+
+function resolveEmailRedirectTo(): string | undefined {
+  if (typeof window === 'undefined' || !window.location?.origin) return undefined;
+  return buildEmailRedirectUrl(window.location.origin);
 }
 
 export interface AuthProviderProps {
@@ -146,8 +156,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     // No profile yet: recover from a stashed pending sign-up (email
-    // confirmation flow, or a profile write that failed mid sign-up).
+    // confirmation flow, or a profile write that failed mid sign-up), or fall
+    // back to user_metadata.display_name when confirmed from another browser.
     const pending = readPendingSignup(email);
+    const metaName =
+      typeof active.user.user_metadata?.display_name === 'string'
+        ? active.user.user_metadata.display_name.trim()
+        : '';
     if (pending) {
       const row = buildProfileInsert({
         userId,
@@ -159,6 +174,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (!error) {
         setDisplayName(pending.displayName);
         clearPendingSignup(email);
+      }
+    } else if (metaName.length >= DISPLAY_NAME_MIN) {
+      const row = buildProfileInsert({ userId, displayName: metaName });
+      const { error } = await supabase.from('profiles').insert(row);
+      if (!error) {
+        setDisplayName(metaName);
       }
     }
   }, []);
@@ -208,9 +229,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       const trimmedEmail = email.trim();
       const trimmedName = name.trim();
+      const emailRedirectTo = resolveEmailRedirectTo();
       const { data, error } = await supabase.auth.signUp({
         email: trimmedEmail,
         password,
+        options: {
+          ...(emailRedirectTo ? { emailRedirectTo } : {}),
+          data: { display_name: trimmedName },
+        },
       });
       if (error) {
         return { ok: false, needsConfirmation: false, error: friendlyAuthMessage(error.message) };
@@ -219,6 +245,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // Email confirmation on: the user is created but no session is returned.
       // Stash the consent so the profile row is created on the first sign-in.
       if (!data.session || !data.user) {
+        stashPendingSignup({
+          email: trimmedEmail,
+          displayName: trimmedName,
+          termsAcceptedAt: new Date().toISOString(),
+          termsVersion: CURRENT_TERMS_VERSION,
+        });
         return {
           ok: true,
           needsConfirmation: true,
@@ -232,6 +264,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (insert.error) {
         // The auth account exists but the profile write failed; ensureProfile
         // will retry from the stashed pending record on the next session.
+        stashPendingSignup({
+          email: trimmedEmail,
+          displayName: trimmedName,
+          termsAcceptedAt: row.terms_accepted_at,
+          termsVersion: row.terms_version,
+        });
         return {
           ok: false,
           needsConfirmation: false,
@@ -263,6 +301,45 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [],
   );
 
+  const resendConfirmation = useCallback<AuthContextValue['resendConfirmation']>(
+    async (email) => {
+      const supabase = clientRef.current;
+      if (!supabase) {
+        return { ok: false, error: 'Login is not configured for this build.' };
+      }
+      const emailRedirectTo = resolveEmailRedirectTo();
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
+      });
+      if (error) {
+        return { ok: false, error: friendlyAuthMessage(error.message) };
+      }
+      return { ok: true, error: null };
+    },
+    [],
+  );
+
+  const verifyEmailOtp = useCallback<AuthContextValue['verifyEmailOtp']>(
+    async ({ email, token }) => {
+      const supabase = clientRef.current;
+      if (!supabase) {
+        return { ok: false, error: 'Login is not configured for this build.' };
+      }
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: token.trim(),
+        type: 'signup',
+      });
+      if (error) {
+        return { ok: false, error: friendlyAuthMessage(error.message) };
+      }
+      return { ok: true, error: null };
+    },
+    [],
+  );
+
   const signOut = useCallback(async () => {
     const supabase = clientRef.current;
     if (!supabase) return;
@@ -280,9 +357,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
       refreshLinkedAccount,
       signUp,
       signIn,
+      resendConfirmation,
+      verifyEmailOtp,
       signOut,
     }),
-    [status, session, displayName, linkedAccount, refreshLinkedAccount, signUp, signIn, signOut],
+    [
+      status,
+      session,
+      displayName,
+      linkedAccount,
+      refreshLinkedAccount,
+      signUp,
+      signIn,
+      resendConfirmation,
+      verifyEmailOtp,
+      signOut,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

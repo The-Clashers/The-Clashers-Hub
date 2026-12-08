@@ -1,9 +1,10 @@
-import { Suspense, lazy } from 'react';
-import { Route, Routes } from 'react-router';
+import { Suspense, lazy, useEffect } from 'react';
+import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import { Text, View } from 'react-native';
 import GlassAmbience from './components/GlassAmbience';
 import NavBar from './components/NavBar';
 import Footer from './components/Footer';
+import { parseAuthRedirectError } from './lib/auth';
 import { useTheme } from './theme';
 
 // Route-level code splitting (T-M4-2, NFR-02): every screen loads through
@@ -88,6 +89,17 @@ function RouteFallback() {
 }
 
 export default function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // If Supabase redirects to Site URL (/) with an auth error in the hash or
+  // query, forward to /auth so AuthScreen can surface it and offer resend/OTP.
+  useEffect(() => {
+    if (location.pathname !== '/auth' && parseAuthRedirectError(location.hash, location.search)) {
+      navigate(`/auth${location.search}${location.hash}`, { replace: true });
+    }
+  }, [location.pathname, location.search, location.hash, navigate]);
+
   return (
     <>
       <GlassAmbience />
